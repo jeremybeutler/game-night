@@ -2,6 +2,7 @@ import type { HostView, PhoneView, PlayerId, TriviaOptionView } from '@gn/shared
 import { defineGameMode, type ModeContext } from '../../GameMode.js';
 import { Collection } from '../../engine/Collection.js';
 import { shuffle } from '../../engine/random.js';
+import { interludePhase } from '../../engine/interlude.js';
 import { planQuestions, validateSubmission, type TriviaSubmission } from './plan.js';
 
 /* -------------------------------------------------------------- constants */
@@ -66,6 +67,10 @@ export const trivia = defineGameMode<TriviaState>({
   chrome(_ctx, state, phaseId) {
     if (phaseId === 'collect') return 'COLLECTING QUESTIONS';
     if (phaseId === 'scoreboard') return 'ALL QUESTIONS DONE';
+    // Name the question that is coming, matching the headline underneath.
+    if (phaseId === 'interlude') {
+      return `QUESTION ${state.index + 2} OF ${state.questions.length} NEXT`;
+    }
     const label = `QUESTION ${state.index + 1} OF ${state.questions.length}`;
     return phaseId === 'reveal' ? `${label} · ANSWER` : label;
   },
@@ -143,10 +148,16 @@ export const trivia = defineGameMode<TriviaState>({
       id: 'reveal',
       durationMs: (ctx) => num(ctx.config, 'revealMs'),
       next(_ctx, state) {
-        state.index += 1;
-        return state.index < state.questions.length ? 'question' : 'scoreboard';
+        return state.index + 1 < state.questions.length ? 'interlude' : 'scoreboard';
       },
     },
+    interludePhase<TriviaState>({
+      id: 'interlude',
+      next(_ctx, state) {
+        state.index += 1;
+        return 'question';
+      },
+    }),
     {
       id: 'scoreboard',
       durationMs: (ctx) => num(ctx.config, 'scoreboardMs'),
@@ -183,6 +194,15 @@ export const trivia = defineGameMode<TriviaState>({
         guesserCount: guessers(ctx, question).length,
         questionIndex: state.index,
         questionCount: state.questions.length,
+      };
+    }
+
+    if (phaseId === 'interlude') {
+      return {
+        kind: 'interlude',
+        title: `Question ${state.index + 2} of ${state.questions.length}`,
+        sub: 'This one’s about somebody else',
+        scores: ctx.scores.standings(ctx.players),
       };
     }
 
@@ -252,7 +272,7 @@ export const trivia = defineGameMode<TriviaState>({
       };
     }
 
-    if (phaseId === 'reveal') {
+    if (phaseId === 'reveal' || phaseId === 'interlude') {
       return { kind: 'idle', headline: 'Look up.', sub: 'The answer is on the big screen.' };
     }
 

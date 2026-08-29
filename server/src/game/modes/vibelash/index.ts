@@ -8,6 +8,7 @@ import type {
 import { defineGameMode, type ModeContext } from '../../GameMode.js';
 import { roundPoints } from '../../engine/ScoreBook.js';
 import { sample, shuffle } from '../../engine/random.js';
+import { interludePhase } from '../../engine/interlude.js';
 import { loadVibelashPrompts, type VibelashPrompt } from '../../content.js';
 
 /* -------------------------------------------------------------- constants */
@@ -278,6 +279,9 @@ export const vibelash = defineGameMode<VibelashState>({
       return `${round} · MATCHUP ${state.matchupIndex + 1} OF ${state.matchups.length}`;
     }
     if (phaseId === 'reveal') return `${round} · RESULT`;
+    // During the beat the header names the round that is coming, so it does
+    // not argue with the headline underneath it.
+    if (phaseId === 'interlude') return `ROUND ${state.round + 1} OF ${state.rounds} NEXT`;
     if (phaseId === 'scoreboard') return `${state.rounds} ROUNDS DONE`;
     return round;
   },
@@ -345,13 +349,18 @@ export const vibelash = defineGameMode<VibelashState>({
       next(_ctx, state) {
         state.matchupIndex += 1;
         if (state.matchupIndex < state.matchups.length) return 'vote';
-        if (state.round < state.rounds) {
-          state.round += 1;
-          return 'write';
-        }
+        // Round over. Take a beat before the next one's prompts land.
+        if (state.round < state.rounds) return 'interlude';
         return 'scoreboard';
       },
     },
+    interludePhase<VibelashState>({
+      id: 'interlude',
+      next(_ctx, state) {
+        state.round += 1;
+        return 'write';
+      },
+    }),
     {
       id: 'scoreboard',
       durationMs: (ctx) => num(ctx.config, 'scoreboardMs'),
@@ -387,6 +396,15 @@ export const vibelash = defineGameMode<VibelashState>({
         })),
         votesIn: matchup.votes.size,
         voterCount: eligibleVoters(ctx, matchup).length,
+      };
+    }
+
+    if (phaseId === 'interlude') {
+      return {
+        kind: 'interlude',
+        title: `Round ${state.round + 1} of ${state.rounds}`,
+        sub: 'New prompts, higher stakes',
+        scores: ctx.scores.standings(ctx.players),
       };
     }
 
@@ -459,7 +477,7 @@ export const vibelash = defineGameMode<VibelashState>({
       };
     }
 
-    if (phaseId === 'reveal') {
+    if (phaseId === 'reveal' || phaseId === 'interlude') {
       return { kind: 'idle', headline: 'Heads up.', sub: 'The big screen has it.' };
     }
 

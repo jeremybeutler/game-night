@@ -18,6 +18,7 @@ import {
   VibinitVoting,
 } from './vibinit/HostVibinit';
 import { TriviaCollect, TriviaQuestion, TriviaReveal } from './trivia/HostTrivia';
+import { Interlude } from './Interlude';
 
 interface HostGameProps {
   frame: GameFrame<HostView>;
@@ -65,6 +66,8 @@ export function HostGame({ frame, roomCode }: HostGameProps) {
     'vibinit.reveal',
     'vibinit.titles',
     'trivia.reveal',
+    // The interlude counts down in words, like the reveals it follows.
+    'interlude',
   ]);
 
   const shell = (body: React.ReactNode, footerLeft?: React.ReactNode, footerHeight?: number) => (
@@ -134,6 +137,9 @@ export function HostGame({ frame, roomCode }: HostGameProps) {
 
     case 'trivia.reveal':
       return shell(<TriviaReveal view={view} accent={accent} />);
+
+    case 'interlude':
+      return shell(<Interlude view={view} accent={accent} timer={timer} />);
 
     default:
       return shell(

@@ -264,19 +264,37 @@ function Plinth({
       >
         {line.name.slice(0, 1).toUpperCase()}
       </div>
+      {/*
+        `minHeight`, not `height`. The design's 220px third-place plinth holds
+        its rank, name and score with about ten pixels to spare, so anything
+        that nudges the type — a five-figure score, a long name, or the
+        fallback font rendering while Space Mono loads — pushed the text out
+        through the bottom of the box. A minimum keeps the designed podium
+        proportions when the content fits and lets the plinth grow when it
+        doesn't; since the row is bottom-aligned, it grows upward, which is
+        what a podium should do anyway.
+      */}
       <div
         className="flex w-full flex-col items-center"
         style={{
           background: winner ? line.color : '#11274C',
           color: winner ? '#020E1E' : '#FBFBFB',
           borderRadius: '20px 20px 0 0',
-          height,
+          minHeight: height,
           paddingTop: winner ? 36 : 32,
+          paddingBottom: winner ? 28 : 24,
           boxSizing: 'border-box',
           gap: winner ? 12 : 10,
         }}
       >
-        <Mono size={winner ? 72 : 56} weight={700} color={winner ? undefined : '#8A97AB'}>
+        {/* Explicit line heights so the box maths is deterministic rather than
+            dependent on whichever font actually rendered. */}
+        <Mono
+          size={winner ? 72 : 56}
+          weight={700}
+          color={winner ? undefined : '#8A97AB'}
+          style={{ lineHeight: 1 }}
+        >
           {rank}
         </Mono>
         <div
@@ -285,6 +303,7 @@ function Plinth({
             fontSize: winner ? 58 : 44,
             fontWeight: winner ? 900 : 800,
             letterSpacing: winner ? '-0.02em' : undefined,
+            lineHeight: 1.1,
           }}
         >
           {line.name}
@@ -293,6 +312,7 @@ function Plinth({
           size={winner ? 38 : 32}
           weight={winner ? 700 : 400}
           color={winner ? undefined : '#BADBFF'}
+          style={{ lineHeight: 1 }}
         >
           {line.score}
         </Mono>

@@ -176,6 +176,14 @@ export function createSocketServer(httpServer: HttpServer): {
         hostToken: resumed.data.hostToken,
       };
       reply(ack, ok(result));
+
+      // Frames are only sent when a phase changes, so a host that reconnects
+      // mid-game would sit on the lobby until the next transition — refresh
+      // the TV during a 60-second discussion and the room stares at a stale
+      // screen. Phones already get this via `playerJoined`; the host needs it
+      // asked for explicitly. After the ack, so the frame lands on a client
+      // that has already stored its room.
+      runtime.republish(resumed.data);
     });
 
     socket.on(EVENTS.HOST_CLOSE_ROOM, (ack) => {

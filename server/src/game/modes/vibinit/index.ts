@@ -7,6 +7,7 @@ import type {
 } from '@gn/shared';
 import { defineGameMode, type ModeContext } from '../../GameMode.js';
 import { sample } from '../../engine/random.js';
+import { interludePhase } from '../../engine/interlude.js';
 import { loadVibinitPrompts, type VibinitPrompt } from '../../content.js';
 import { pickFaker } from './faker.js';
 
@@ -14,7 +15,18 @@ import { pickFaker } from './faker.js';
 
 const DEFAULTS = {
   rounds: 5,
-  introMs: 5_000,
+  /**
+   * How long players get to read their prompt before the starting gun.
+   *
+   * This is the only window anyone has to actually read and think, and the
+   * real prompts run to 98 characters — "How many people in this room have you
+   * known longer than five years? (0–5, five means five or more)" is about six
+   * seconds of reading before you have even started counting. Five seconds
+   * meant the room was still reading when the cue fired, which is unfair to
+   * everyone and lethal to the Faker, who has to improvise a plausible answer
+   * from a vaguer prompt.
+   */
+  readMs: 12_000,
   /** The starting gun: 3 · 2 · 1 · act. */
   cueMs: 4_000,
   discussMs: 60_000,
@@ -72,6 +84,18 @@ const num = (config: Record<string, unknown>, key: keyof typeof DEFAULTS): numbe
   const raw = config[key];
   return typeof raw === 'number' && raw > 0 ? raw : DEFAULTS[key];
 };
+
+/**
+ * The reading window. `introMs` is still honoured as the older name for the
+ * same phase, so any saved config keeps working.
+ */
+function readMs(config: Record<string, unknown>): number {
+  for (const key of ['readMs', 'introMs'] as const) {
+    const raw = config[key];
+    if (typeof raw === 'number' && raw > 0) return raw;
+  }
+  return DEFAULTS.readMs;
+}
 
 function catchRule(config: Record<string, unknown>): CatchRule {
   return config.catchRule === 'unanimous' ? 'unanimous' : 'majority';
@@ -133,6 +157,9 @@ export const vibinit = defineGameMode<VibinitState>({
         return `${round} · VOTING`;
       case 'reveal':
         return `${round} · REVEAL`;
+      case 'interlude':
+        // Name the round that is coming, matching the headline underneath.
+        return `ROUND ${state.round + 1} OF ${state.rounds} NEXT`;
       case 'titles':
         return `${state.rounds} ROUNDS DONE`;
       default:
@@ -143,7 +170,7 @@ export const vibinit = defineGameMode<VibinitState>({
   phases: [
     {
       id: 'intro',
-      durationMs: (ctx) => num(ctx.config, 'introMs'),
+      durationMs: (ctx) => readMs(ctx.config),
       onEnter(ctx, state) {
         ctx.scores.clearDeltas();
 
@@ -205,13 +232,19 @@ export const vibinit = defineGameMode<VibinitState>({
       id: 'reveal',
       durationMs: (ctx) => num(ctx.config, 'revealMs'),
       next(_ctx, state) {
-        if (state.round < state.rounds) {
-          state.round += 1;
-          return 'intro';
-        }
+        // A beat before the next round: this game asks people to stand up and
+        // act, so being thrown straight into the next prompt is worst here.
+        if (state.round < state.rounds) return 'interlude';
         return 'titles';
       },
     },
+    interludePhase<VibinitState>({
+      id: 'interlude',
+      next(_ctx, state) {
+        state.round += 1;
+        return 'intro';
+      },
+    }),
     {
       id: 'titles',
       durationMs: (ctx) => num(ctx.config, 'titlesMs'),
@@ -234,6 +267,15 @@ export const vibinit = defineGameMode<VibinitState>({
       return {
         kind: 'vibinit.cue',
         actionLabel: ACTION_LABEL[round.prompt.actionType],
+      };
+    }
+
+    if (phaseId === 'interlude') {
+      return {
+        kind: 'interlude',
+        title: `Round ${state.round + 1} of ${state.rounds}`,
+        sub: 'Phones up, then heads up',
+        scores: ctx.scores.standings(ctx.players),
       };
     }
 
@@ -318,7 +360,7 @@ export const vibinit = defineGameMode<VibinitState>({
       };
     }
 
-    if (phaseId === 'reveal') {
+    if (phaseId === 'reveal' || phaseId === 'interlude') {
       return { kind: 'idle', headline: 'Look up.', sub: 'The big screen has it.' };
     }
 

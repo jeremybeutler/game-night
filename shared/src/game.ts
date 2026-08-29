@@ -185,6 +185,18 @@ export type HostView =
     }
   /* --- shared --- */
   | {
+      /**
+       * The beat between rounds. Every game uses this rather than cutting
+       * straight from one round's result into the next round's first screen,
+       * which gave the room no time to look up.
+       */
+      kind: 'interlude';
+      title: string;
+      sub: string;
+      /** Running standings, so the pause is also useful. */
+      scores: ScoreLine[];
+    }
+  | {
       kind: 'scoreboard';
       headline: string;
       standings: ScoreLine[];

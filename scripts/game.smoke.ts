@@ -167,6 +167,7 @@ async function vibelash(): Promise<void> {
           writeMs: 2_000,
           voteMs: 1_500,
           revealMs: 400,
+          interludeMs: 500,
           scoreboardMs: 500,
         },
       },
@@ -176,8 +177,9 @@ async function vibelash(): Promise<void> {
   check('host starts Vibelash', started.ok, started);
   check('room reports itself in-game', started.ok && started.data.phase === 'in-game');
 
-  // Two rounds of (write + 3 matchups × (vote + reveal)) plus the scoreboard.
-  await sleep(16_000);
+  // Two rounds of (write + 3 matchups × (vote + reveal)), an interlude, the
+  // scoreboard, and slack.
+  await sleep(18_000);
 
   const kinds = hostFrames.map((f) => f.view.kind);
   check('host saw the write phase', kinds.includes('vibelash.write'));
@@ -232,6 +234,21 @@ async function vibelash(): Promise<void> {
       const view = f.view as Extract<HostView, { kind: 'vibelash.matchup' }>;
       return view.votesIn <= view.voterCount;
     }),
+  );
+
+  // One beat between the two rounds — not before the first, not after the last.
+  const beats = hostFrames.filter((f) => f.view.kind === 'interlude');
+  const beatSlots = new Set(beats.map((f) => f.chrome));
+  check('a beat runs between rounds', beats.length > 0, beats.length);
+  check('exactly one beat for two rounds', beatSlots.size === 1, [...beatSlots]);
+  check(
+    'the beat announces the round that is coming',
+    beats.every((f) => /Round 2 of 2/.test((f.view as Extract<HostView, { kind: 'interlude' }>).title)),
+    beats.map((f) => (f.view as Extract<HostView, { kind: 'interlude' }>).title),
+  );
+  check(
+    'the beat shows the running scores',
+    beats.every((f) => (f.view as Extract<HostView, { kind: 'interlude' }>).scores.length === 5),
   );
 
   const scoreboard = hostFrames.find((f) => f.view.kind === 'scoreboard');
@@ -309,6 +326,7 @@ async function vibinit(): Promise<void> {
           discussMs: 800,
           voteMs: 2_000,
           revealMs: 600,
+          interludeMs: 500,
           titlesMs: 600,
         },
       },
@@ -317,7 +335,7 @@ async function vibinit(): Promise<void> {
   );
   check('host starts Vibin’ It', started.ok, started);
 
-  await sleep(18_000);
+  await sleep(20_000);
 
   const kinds = hostFrames.map((f) => f.view.kind);
   for (const kind of [
@@ -342,6 +360,26 @@ async function vibinit(): Promise<void> {
   );
   check('reveal names the Faker and gives a verdict', reveals.every((v) => !!v.fakerName));
   check('reveal lists who voted for whom', reveals.every((v) => v.votes.length > 0));
+
+  // The read window is what `introMs` (now `readMs`) drives. Asserting the
+  // duration proves the phase is actually reading it, and that the older key
+  // still works.
+  const introFrames = hostFrames.filter((f) => f.view.kind === 'vibinit.intro');
+  check(
+    'the read window honours the configured duration',
+    introFrames.every((f) => f.timer?.durationMs === 600),
+    introFrames.map((f) => f.timer?.durationMs),
+  );
+
+  const viBeats = hostFrames.filter((f) => f.view.kind === 'interlude');
+  check('a beat runs between Vibin’ It rounds', viBeats.length > 0);
+  check(
+    'the beat never appears after the final round',
+    new Set(
+      viBeats.map((f) => (f.view as Extract<HostView, { kind: 'interlude' }>).title),
+    ).size === 2,
+    [...new Set(viBeats.map((f) => (f.view as Extract<HostView, { kind: 'interlude' }>).title))],
+  );
 
   const fakers = reveals.map((v) => v.fakerName);
   check(
@@ -481,6 +519,7 @@ async function trivia(): Promise<void> {
           collectMs: 6_000,
           guessMs: 1_500,
           revealMs: 400,
+          interludeMs: 400,
           scoreboardMs: 500,
           maxQuestions: 6,
         },
@@ -490,7 +529,7 @@ async function trivia(): Promise<void> {
   );
   check('host starts Friend trivia', started.ok, started);
 
-  await sleep(20_000);
+  await sleep(22_000);
 
   const kinds = hostFrames.map((f) => f.view.kind);
   check('host saw the collection phase', kinds.includes('trivia.collect'));
@@ -546,6 +585,17 @@ async function trivia(): Promise<void> {
     'options are shuffled per question',
     new Set(optionOrders).size > 1,
     new Set(optionOrders).size,
+  );
+
+  const triviaBeats = hostFrames.filter((f) => f.view.kind === 'interlude');
+  const triviaBeatTitles = new Set(
+    triviaBeats.map((f) => (f.view as Extract<HostView, { kind: 'interlude' }>).title),
+  );
+  check('a beat runs between questions', triviaBeats.length > 0);
+  check(
+    'one fewer beat than questions played',
+    triviaBeatTitles.size === (questions[0]?.questionCount ?? 0) - 1,
+    { beats: triviaBeatTitles.size, questions: questions[0]?.questionCount },
   );
 
   const reveals = hostFrames
