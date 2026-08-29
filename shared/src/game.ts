@@ -248,6 +248,8 @@ export type PhoneView =
     }
   | {
       kind: 'trivia.sitout';
+      /** The viewer's own initial — they are the subject of this question. */
+      initial: string;
       guessesIn: number;
       guesserCount: number;
       questionIndex: number;
@@ -280,8 +282,16 @@ export const GAME_EVENT = {
 
 /* --------------------------------------------------------------- actions */
 
-/** Everything a phone can send on `game:action`. */
+/**
+ * Everything that can travel on `game:action`.
+ *
+ * Almost all of these come from a phone. The `host.*` namespace is the
+ * exception: the host screen sends those, and the transport only accepts them
+ * from the host socket. Friend Trivia needs one so the host can start the
+ * round early rather than waiting on a straggler's second question.
+ */
 export type GameActionPayload =
+  | { type: 'host.advance' }
   | { type: 'vibelash.answer'; text: string }
   | { type: 'vibelash.vote'; slot: 'A' | 'B' }
   | { type: 'vibinit.vote'; targetId: PlayerId }

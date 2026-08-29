@@ -14,6 +14,10 @@ import {
 } from '../server/src/game/modes/vibelash/index.js';
 import { pickFaker } from '../server/src/game/modes/vibinit/faker.js';
 import { wasCaught } from '../server/src/game/modes/vibinit/index.js';
+import {
+  planQuestions,
+  validateSubmission,
+} from '../server/src/game/modes/trivia/plan.js';
 import type { GamePlayer } from '../shared/src/index.js';
 
 let passed = 0;
@@ -162,6 +166,97 @@ check('unanimous: 7 of 7 is caught', wasCaught(7, 7, 'unanimous'));
 check(
   'nobody voted: the Faker got away',
   !wasCaught(0, 0, 'majority') && !wasCaught(0, 0, 'unanimous'),
+);
+
+/* ------------------------------------------------------- trivia question plan */
+
+console.log('\nFriend trivia question plan');
+
+const submissionsFor = (n: number, each = 2) =>
+  players(n).flatMap((p) =>
+    Array.from({ length: each }, (_, i) => ({
+      id: `${p.id}-q${i}`,
+      subjectId: p.id,
+      question: `q${i} about ${p.name}`,
+      truth: 'the true thing',
+      lies: ['lie one', 'lie two'] as [string, string],
+    })),
+  );
+
+{
+  const submissions = submissionsFor(6);
+  const plan = planQuestions(submissions, 12);
+  check('plays every question when under the cap', plan.length === 12, plan.length);
+  check('never repeats a question', new Set(plan.map((q) => q.id)).size === plan.length);
+
+  const capped = planQuestions(submissions, 5);
+  check('respects a lower cap', capped.length === 5, capped.length);
+
+  const adjacent = plan.filter((q, i) => i > 0 && plan[i - 1]!.subjectId === q.subjectId);
+  check('never asks two questions about the same person back to back', adjacent.length === 0, adjacent.length);
+
+  // Under a cap, the slice must not be all one person's questions.
+  const subjectsInCap = new Set(capped.map((q) => q.subjectId));
+  check('a capped game still covers several people', subjectsInCap.size >= 4, subjectsInCap.size);
+
+  const a = planQuestions(submissions, 6).map((q) => q.id).join();
+  const b = planQuestions(submissions, 6).map((q) => q.id).join();
+  const c = planQuestions(submissions, 6).map((q) => q.id).join();
+  check('samples randomly so a second session plays fresh', !(a === b && b === c));
+}
+
+{
+  // 12 players × 2 questions = 24 written, but only 12 are played.
+  const plan = planQuestions(submissionsFor(12), 12);
+  check('a full room is capped at 12 questions', plan.length === 12, plan.length);
+  const perSubject = new Map<string, number>();
+  for (const q of plan) perSubject.set(q.subjectId, (perSubject.get(q.subjectId) ?? 0) + 1);
+  check(
+    'with 12 players every person gets exactly one question',
+    [...perSubject.values()].every((n) => n === 1) && perSubject.size === 12,
+    [...perSubject.values()],
+  );
+}
+
+{
+  // Two subjects is the degenerate case: alternation is forced.
+  const plan = planQuestions(submissionsFor(2), 12);
+  const adjacent = plan.filter((q, i) => i > 0 && plan[i - 1]!.subjectId === q.subjectId);
+  check('two subjects alternate cleanly', plan.length === 4 && adjacent.length === 0, {
+    length: plan.length,
+    adjacent: adjacent.length,
+  });
+}
+
+/* --------------------------------------------------- trivia submission rules */
+
+console.log('\nFriend trivia submission validation');
+
+const ok = (over: Partial<{ question: string; truth: string; lies: [string, string] }> = {}) => ({
+  question: 'What did I do?',
+  truth: 'Set a tent on fire',
+  lies: ['Drove home at 2am', 'Befriended a raccoon'] as [string, string],
+  ...over,
+});
+
+check('a complete submission passes', validateSubmission(ok()) === null);
+check('an empty question is rejected', validateSubmission(ok({ question: '  ' })) !== null);
+check('a missing truth is rejected', validateSubmission(ok({ truth: '' })) !== null);
+check(
+  'a missing lie is rejected',
+  validateSubmission(ok({ lies: ['Drove home', ''] })) !== null,
+);
+check(
+  'a lie that duplicates the truth is rejected',
+  validateSubmission(ok({ lies: ['Set a tent on fire', 'Other'] })) !== null,
+);
+check(
+  'duplicate detection ignores case and padding',
+  validateSubmission(ok({ lies: ['  set A TENT on fire ', 'Other'] })) !== null,
+);
+check(
+  'two identical lies are rejected',
+  validateSubmission(ok({ lies: ['Same thing', 'same thing'] })) !== null,
 );
 
 console.log(`

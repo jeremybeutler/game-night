@@ -1,5 +1,6 @@
 import type { GameFrame, HostView } from '@gn/shared';
 import { HostShell } from '../../design/HostShell';
+import { useGameAction } from '../../hooks/useGameAction';
 import { Mono } from '../../design/Mono';
 import { ScoreboardScreen } from './Scoreboard';
 import {
@@ -16,6 +17,7 @@ import {
   VibinitTitles,
   VibinitVoting,
 } from './vibinit/HostVibinit';
+import { TriviaCollect, TriviaQuestion, TriviaReveal } from './trivia/HostTrivia';
 
 interface HostGameProps {
   frame: GameFrame<HostView>;
@@ -31,6 +33,7 @@ interface HostGameProps {
  */
 export function HostGame({ frame, roomCode }: HostGameProps) {
   const { view, accent, gameName, chrome, timer } = frame;
+  const send = useGameAction();
 
   // The scoreboard carries its own chrome (brand mark, no game badge), so it
   // renders outside the shell rather than inside it.
@@ -61,6 +64,7 @@ export function HostGame({ frame, roomCode }: HostGameProps) {
     'vibinit.discuss',
     'vibinit.reveal',
     'vibinit.titles',
+    'trivia.reveal',
   ]);
 
   const shell = (body: React.ReactNode, footerLeft?: React.ReactNode, footerHeight?: number) => (
@@ -110,6 +114,26 @@ export function HostGame({ frame, roomCode }: HostGameProps) {
 
     case 'vibinit.titles':
       return shell(<VibinitTitles view={view} accent={accent} />);
+
+    case 'trivia.collect':
+      return shell(
+        <TriviaCollect
+          view={view}
+          accent={accent}
+          onStart={() => send({ type: 'host.advance' })}
+        />,
+      );
+
+    case 'trivia.question':
+      return shell(
+        <TriviaQuestion view={view} accent={accent} />,
+        <Mono size={34} color="var(--color-pale)">
+          {view.guessesIn} of {view.guesserCount} guesses in · {view.subjectName} sits out
+        </Mono>,
+      );
+
+    case 'trivia.reveal':
+      return shell(<TriviaReveal view={view} accent={accent} />);
 
     default:
       return shell(

@@ -266,15 +266,25 @@ export function createSocketServer(httpServer: HttpServer): {
 
     socket.on(EVENTS.GAME_ACTION, (action, ack) => {
       const binding = rooms.getBinding(socket.id);
-      if (!binding || binding.role !== 'player') return reply(ack, err('NOT_IN_ROOM'));
+      if (!binding) return reply(ack, err('NOT_IN_ROOM'));
       if (!isObject(action) || typeof action.type !== 'string') {
         return reply(ack, err('INTERNAL', 'Malformed game action.'));
       }
+
+      // Role gate. `host.*` actions (starting a round early) come from the
+      // host screen; everything else must come from a seated player. A phone
+      // can never drive a host control, and the host can never cast a vote.
+      const isHostAction = action.type.startsWith('host.');
+      if (isHostAction && binding.role !== 'host') return reply(ack, err('NOT_HOST'));
+      if (!isHostAction && binding.role !== 'player') {
+        return reply(ack, err('NOT_IN_ROOM'));
+      }
+
       reply(
         ack,
         runtime.dispatch(
           binding.code,
-          binding.playerId,
+          binding.role === 'player' ? binding.playerId : HOST_ACTOR,
           action as unknown as GameActionPayload,
         ),
       );
@@ -288,6 +298,12 @@ export function createSocketServer(httpServer: HttpServer): {
 
   return { io, rooms };
 }
+
+/**
+ * Stand-in player id for host-originated game actions. Never matches a real
+ * player id, so a mode that ignores host actions simply sees an unknown actor.
+ */
+const HOST_ACTOR = '__host__';
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;

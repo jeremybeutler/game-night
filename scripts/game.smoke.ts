@@ -423,10 +423,164 @@ async function vibinit(): Promise<void> {
 
 /* ------------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------------ */
+
+async function trivia(): Promise<void> {
+  console.log('\nFriend trivia — full game, 5 players');
+
+  const { host, phones, hostFrames, snapshots } = await seatRoom(5);
+
+  let sitOutSeen = 0;
+  let sitOutWasSubject = true;
+  const optionOrders: string[] = [];
+
+  for (const phone of phones) {
+    let submitted = 0;
+    phone.socket.on(EVENTS.GAME_EVENT, (event: GameEventMessage) => {
+      if (event.type !== 'phone:frame') return;
+      const frame = event.payload as GameFrame<PhoneView>;
+      const view = frame.view;
+
+      if (view.kind === 'trivia.collect' && !view.submitted && submitted < 2) {
+        submitted += 1;
+        phone.socket.emit(
+          EVENTS.GAME_ACTION,
+          {
+            type: 'trivia.submit',
+            index: submitted - 1,
+            question: `What did ${phone.name} do on question ${submitted}?`,
+            truth: `${phone.name} truth ${submitted}`,
+            lies: [`${phone.name} lie A${submitted}`, `${phone.name} lie B${submitted}`],
+          } as never,
+          () => undefined,
+        );
+      }
+
+      if (view.kind === 'trivia.guess' && !view.guessedId) {
+        // A question about this player must never reach them as a guess.
+        if (view.subjectName === phone.name) sitOutWasSubject = false;
+        optionOrders.push(view.options.map((o) => o.text).join('|'));
+        const pick = view.options[Math.floor(Math.random() * view.options.length)]!;
+        phone.socket.emit(
+          EVENTS.GAME_ACTION,
+          { type: 'trivia.guess', optionId: pick.id } as never,
+          () => undefined,
+        );
+      }
+
+      if (view.kind === 'trivia.sitout') sitOutSeen += 1;
+    });
+  }
+
+  const started = await new Promise<Result<RoomSnapshot>>((resolve) =>
+    host.emit(
+      EVENTS.HOST_START_GAME,
+      {
+        gameModeId: 'trivia',
+        config: {
+          collectMs: 6_000,
+          guessMs: 1_500,
+          revealMs: 400,
+          scoreboardMs: 500,
+          maxQuestions: 6,
+        },
+      },
+      resolve,
+    ),
+  );
+  check('host starts Friend trivia', started.ok, started);
+
+  await sleep(20_000);
+
+  const kinds = hostFrames.map((f) => f.view.kind);
+  check('host saw the collection phase', kinds.includes('trivia.collect'));
+  check('host saw questions', kinds.includes('trivia.question'));
+  check('host saw reveals', kinds.includes('trivia.reveal'));
+  check('host reached the scoreboard', kinds.includes('scoreboard'));
+
+  const collects = hostFrames
+    .filter((f) => f.view.kind === 'trivia.collect')
+    .map((f) => f.view as Extract<HostView, { kind: 'trivia.collect' }>);
+  check(
+    'collection tracks per-player progress out of two',
+    collects.some((v) => v.lines.some((l) => l.submitted === 1)),
+  );
+  check(
+    'the host may start once everyone has written at least one',
+    collects.some((v) => v.canStart),
+  );
+
+  const questions = hostFrames
+    .filter((f) => f.view.kind === 'trivia.question')
+    .map((f) => f.view as Extract<HostView, { kind: 'trivia.question' }>);
+
+  check('questions were played', questions.length > 0, questions.length);
+  check('the cap was respected', (questions[0]?.questionCount ?? 0) <= 6, questions[0]?.questionCount);
+  check(
+    'every question offers exactly three options',
+    questions.every((v) => v.options.length === 3),
+  );
+  check(
+    'the subject sits out, so only the others may guess',
+    questions.every((v) => v.guesserCount === 4),
+    questions.map((v) => v.guesserCount),
+  );
+  check('the subject saw the sit-out screen', sitOutSeen > 0, sitOutSeen);
+  check('no player was ever asked their own question', sitOutWasSubject);
+
+  // A question is re-published on every guess, so collapse to one entry per
+  // question index before checking the running order.
+  const bySlot = new Map<number, string>();
+  for (const v of questions) bySlot.set(v.questionIndex, v.subjectName);
+  const order = [...bySlot.entries()].sort((a, b) => a[0] - b[0]).map(([, name]) => name);
+  const adjacentRepeats = order.filter((name, i) => i > 0 && order[i - 1] === name);
+  check(
+    'no two consecutive questions are about the same person',
+    adjacentRepeats.length === 0,
+    order,
+  );
+  check('the running order covers several people', new Set(order).size >= 4, order);
+
+  // Options must not always come out in the same order.
+  check(
+    'options are shuffled per question',
+    new Set(optionOrders).size > 1,
+    new Set(optionOrders).size,
+  );
+
+  const reveals = hostFrames
+    .filter((f) => f.view.kind === 'trivia.reveal')
+    .map((f) => f.view as Extract<HostView, { kind: 'trivia.reveal' }>);
+  check('reveal marks exactly one option correct', reveals.every((v) => v.options.filter((o) => o.correct).length === 1));
+  check(
+    'reveal names who guessed what',
+    reveals.every((v) => v.options.every((o) => Array.isArray(o.guesserNames))),
+  );
+
+  const scoreboard = hostFrames.find((f) => f.view.kind === 'scoreboard');
+  const standings =
+    scoreboard && (scoreboard.view as Extract<HostView, { kind: 'scoreboard' }>).standings;
+  check('scoreboard ranks every player', standings?.length === 5, standings?.length);
+  check(
+    'scores are multiples of 100 (1000 guesses, 300 subject bonuses)',
+    !!standings && standings.every((s) => s.score % 100 === 0),
+    standings?.map((s) => s.score),
+  );
+
+  const lastSnapshot = snapshots[snapshots.length - 1];
+  check('the room hands itself back to the lobby', lastSnapshot?.phase === 'lobby', lastSnapshot?.phase);
+
+  for (const phone of phones) phone.socket.close();
+  host.close();
+}
+
+/* ------------------------------------------------------------------------ */
+
 async function main(): Promise<void> {
   console.log(`\nGame smoke test against ${URL}`);
   await vibelash();
   await vibinit();
+  await trivia();
   console.log(`\n${passed} passed, ${failed} failed\n`);
   process.exit(failed === 0 ? 0 : 1);
 }

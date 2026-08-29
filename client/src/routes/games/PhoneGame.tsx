@@ -8,6 +8,11 @@ import {
   PhoneVibinitPrompt,
   PhoneVibinitVote,
 } from './vibinit/PhoneVibinit';
+import {
+  PhoneTriviaCollect,
+  PhoneTriviaGuess,
+  PhoneTriviaSitOut,
+} from './trivia/PhoneTrivia';
 
 interface PhoneGameProps {
   frame: GameFrame<PhoneView>;
@@ -77,6 +82,34 @@ export function PhoneGame({ frame }: PhoneGameProps) {
           />
         );
 
+      case 'trivia.collect':
+        return (
+          <PhoneTriviaCollect
+            view={view}
+            accent={accent}
+            onSubmit={(input) => send({ type: 'trivia.submit', ...input })}
+            onTyping={() => send({ type: 'trivia.typing' })}
+          />
+        );
+
+      case 'trivia.guess':
+        return (
+          <PhoneTriviaGuess
+            view={view}
+            accent={accent}
+            onGuess={(optionId) => send({ type: 'trivia.guess', optionId })}
+          />
+        );
+
+      case 'trivia.sitout':
+        return (
+          <PhoneTriviaSitOut
+            view={view}
+            accent={accent}
+            subjectInitial={view.initial}
+          />
+        );
+
       case 'idle':
         return <PhoneIdle view={view} />;
 
@@ -99,6 +132,12 @@ function timerLabelFor(kind: PhoneView['kind']): string | undefined {
       return 'Vote now';
     case 'vibinit.vote':
       return 'Who was faking?';
+    case 'trivia.collect':
+      return 'Build your question';
+    case 'trivia.guess':
+      return 'Guess';
+    case 'trivia.sitout':
+      return 'Others are guessing';
     default:
       return undefined;
   }
