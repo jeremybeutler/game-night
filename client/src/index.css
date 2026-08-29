@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+
+/**
+ * Design tokens. One accent per game, applied ONLY to the game badge, prompt
+ * emphasis, active borders, and primary buttons — the shell, chrome, timer and
+ * scoreboard stay identical across all three modes.
+ */
+@theme {
+  --color-stage: #020e1e;
+  --color-page: #0a0f18;
+  --color-module: #11274c;
+  /* Slightly darker module, used for the lobby seat panel. */
+  --color-module-sunk: #0a1524;
+  --color-ink: #fbfbfb;
+  --color-pale: #badbff;
+  --color-meta: #8a97ab;
+
+  --color-vibelash: #fc835e;
+  --color-vibinit: #256cfa;
+  --color-trivia: #a8f39b;
+
+  /* Timer states — one treatment, every timed phase. */
+  --color-timer-ok: #a8f39b;
+  --color-timer-warn: #fc835e;
+
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+}
+
+html {
+  background: var(--color-page);
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Phones: never let a rubber-band scroll expose the page behind the stage. */
+body {
+  overscroll-behavior: none;
+}
+
+@keyframes gn-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.gn-pulse {
+  animation: gn-pulse 1.2s infinite;
+}

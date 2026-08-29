@@ -1,0 +1,22 @@
+# Render blueprint: one web service that serves both the API and the client.
+#
+# Deploy with: push this repo to GitHub, then New > Blueprint in Render and
+# point it at this file. No dashboard configuration required.
+services:
+  - type: web
+    name: game-night
+    runtime: node
+    plan: free
+    # --include=dev is required: NODE_ENV=production below would otherwise make
+    # npm skip vite and the build would fail. Builds client/dist, which
+    # the server serves as static files at runtime.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    # Cheap, dependency-free, and never touches room state.
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Render injects PORT itself; the server reads it and binds 0.0.0.0.
+      - key: NODE_ENV
+        value: production
