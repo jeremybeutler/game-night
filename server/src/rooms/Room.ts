@@ -8,6 +8,8 @@ import {
   type RoomCode,
   type RoomPhase,
   type RoomSnapshot,
+  type SessionStanding,
+  type SessionSummary,
 } from '@gn/shared';
 
 /**
@@ -15,8 +17,15 @@ import {
  * knows nothing about how points were earned.
  */
 export interface SessionTally {
-  /** playerId -> gameId -> points scored in that game. */
-  byPlayer: Map<string, Map<string, number>>;
+  /**
+   * playerId -> their session record. Name and colour are stored alongside the
+   * points so somebody who leaves after game two still appears on the final
+   * board rather than silently vanishing from it.
+   */
+  byPlayer: Map<
+    string,
+    { name: string; color: string; perGame: Map<string, number> }
+  >;
   /** Game ids in the order they were played. */
   gamesPlayed: string[];
 }
@@ -155,7 +164,29 @@ export class Room {
       gameModeId: this.gameModeId,
       createdAt: this.createdAt,
       version: this.version,
+      session: this.sessionSummary(),
     };
+  }
+
+  /** Cross-game standings, highest first, ties broken alphabetically. */
+  private sessionSummary(): SessionSummary {
+    const standings: SessionStanding[] = [...this.session.byPlayer.entries()].map(
+      ([playerId, record]) => {
+        // Prefer the live roster's name: a player may have renamed on rejoin.
+        const seated = this.get(playerId);
+        const perGame = Object.fromEntries(record.perGame);
+        return {
+          playerId,
+          name: seated?.name ?? record.name,
+          color: seated?.color ?? record.color,
+          total: Object.values(perGame).reduce((sum, n) => sum + n, 0),
+          perGame,
+        };
+      },
+    );
+
+    standings.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    return { gamesPlayed: [...this.session.gamesPlayed], standings };
   }
 }
 

@@ -576,11 +576,126 @@ async function trivia(): Promise<void> {
 
 /* ------------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------------ */
+
+async function session(): Promise<void> {
+  console.log('\nCross-game session scoring — two games, one room');
+
+  const { host, phones, snapshots } = await seatRoom(4);
+
+  // Answer and vote in whatever is put in front of us.
+  for (const phone of phones) {
+    phone.socket.on(EVENTS.GAME_EVENT, (event: GameEventMessage) => {
+      if (event.type !== 'phone:frame') return;
+      const view = (event.payload as GameFrame<PhoneView>).view;
+      const send = (action: unknown): void => {
+        phone.socket.emit(EVENTS.GAME_ACTION, action as never, () => undefined);
+      };
+
+      if (view.kind === 'vibelash.write') {
+        send({ type: 'vibelash.answer', text: `${phone.name} wrote a thing` });
+      }
+      if (view.kind === 'vibelash.vote' && !view.spectating && !view.votedSlot) {
+        send({ type: 'vibelash.vote', slot: 'A' });
+      }
+      if (view.kind === 'vibinit.vote' && !view.votedFor) {
+        const target = view.candidates.find((c) => c.id !== view.selfId);
+        if (target) send({ type: 'vibinit.vote', targetId: target.id });
+      }
+    });
+  }
+
+  const play = async (gameModeId: string, config: Record<string, number>) => {
+    const result = await new Promise<Result<RoomSnapshot>>((resolve) =>
+      host.emit(EVENTS.HOST_START_GAME, { gameModeId, config }, resolve),
+    );
+    if (!result.ok) throw new Error(`could not start ${gameModeId}: ${result.error.code}`);
+  };
+
+  await play('vibelash', {
+    rounds: 1,
+    writeMs: 1_500,
+    voteMs: 1_200,
+    revealMs: 300,
+    scoreboardMs: 300,
+  });
+  await sleep(7_000);
+
+  const afterFirst = snapshots[snapshots.length - 1];
+  check(
+    'one game recorded in the session',
+    afterFirst?.session.gamesPlayed.length === 1,
+    afterFirst?.session.gamesPlayed,
+  );
+  const firstTotals = new Map(
+    (afterFirst?.session.standings ?? []).map((s) => [s.name, s.total]),
+  );
+  check('session standings appear after the first game', firstTotals.size > 0, [
+    ...firstTotals,
+  ]);
+
+  await play('vibinit', {
+    rounds: 1,
+    introMs: 400,
+    cueMs: 600,
+    discussMs: 500,
+    voteMs: 1_500,
+    revealMs: 400,
+    titlesMs: 400,
+  });
+  await sleep(7_000);
+
+  const afterSecond = snapshots[snapshots.length - 1];
+  const summary = afterSecond?.session;
+
+  check('two games recorded in the session', summary?.gamesPlayed.length === 2, summary?.gamesPlayed);
+  check(
+    'the games are recorded in play order',
+    summary?.gamesPlayed.join() === 'vibelash,vibinit',
+    summary?.gamesPlayed,
+  );
+  check(
+    'every player has a per-game breakdown',
+    !!summary && summary.standings.every((s) => 'vibelash' in s.perGame && 'vibinit' in s.perGame),
+    summary?.standings.map((s) => s.perGame),
+  );
+  check(
+    'the session total equals the sum of the per-game scores',
+    !!summary &&
+      summary.standings.every(
+        (s) => s.total === Object.values(s.perGame).reduce((a, b) => a + b, 0),
+      ),
+    summary?.standings.map((s) => ({ name: s.name, total: s.total, perGame: s.perGame })),
+  );
+  check(
+    'the combined total is at least the first game alone',
+    !!summary &&
+      summary.standings.every((s) => s.total >= (firstTotals.get(s.name) ?? 0)),
+  );
+  check(
+    'standings are sorted highest first',
+    !!summary &&
+      summary.standings.every((s, i) => i === 0 || summary.standings[i - 1]!.total >= s.total),
+    summary?.standings.map((s) => s.total),
+  );
+  check(
+    'somebody actually scored across the session',
+    !!summary && summary.standings.some((s) => s.total > 0),
+    summary?.standings.map((s) => `${s.name}:${s.total}`),
+  );
+
+  for (const phone of phones) phone.socket.close();
+  host.close();
+}
+
+/* ------------------------------------------------------------------------ */
+
 async function main(): Promise<void> {
   console.log(`\nGame smoke test against ${URL}`);
   await vibelash();
   await vibinit();
   await trivia();
+  await session();
   console.log(`\n${passed} passed, ${failed} failed\n`);
   process.exit(failed === 0 ? 0 : 1);
 }

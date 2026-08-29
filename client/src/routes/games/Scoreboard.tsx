@@ -8,6 +8,10 @@ interface ScoreboardScreenProps {
   chrome: string;
   roomCode: string;
   isSessionFinal: boolean;
+  /** Games played this session, in order. Only set on the session board. */
+  breakdown?: Array<{ gameId: string; gameName: string; accent: string }>;
+  /** playerId -> gameId -> points, so the board can show where points came from. */
+  perGame?: Record<string, Record<string, number>>;
   onPlayAgain?: () => void;
   onNewRoom?: () => void;
 }
@@ -26,6 +30,8 @@ export function ScoreboardScreen({
   chrome,
   roomCode,
   isSessionFinal,
+  breakdown,
+  perGame,
   onPlayAgain,
   onNewRoom,
 }: ScoreboardScreenProps) {
@@ -107,6 +113,37 @@ export function ScoreboardScreen({
           <Mono size={24} color="var(--color-meta)">
             Everyone else
           </Mono>
+
+          {/* Which games fed this total. One dot per game, in its own accent,
+              so the room can see at a glance what was played. */}
+          {breakdown && breakdown.length > 0 && (
+            <div className="flex flex-wrap items-center" style={{ gap: 10 }}>
+              {breakdown.map((game) => (
+                <div
+                  key={game.gameId}
+                  className="flex items-center"
+                  style={{
+                    gap: 8,
+                    padding: '8px 16px',
+                    borderRadius: 99,
+                    background: 'rgba(251,251,251,.06)',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: '50%',
+                      background: game.accent,
+                    }}
+                  />
+                  <Mono size={18} tracking={0.04} color="var(--color-pale)">
+                    {game.gameName}
+                  </Mono>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="flex flex-1 flex-col" style={{ gap: 14 }}>
             {rest.length === 0 && (
               <Mono size={26} color="var(--color-meta)" tracking={0.04}>
@@ -135,9 +172,25 @@ export function ScoreboardScreen({
                 <div className="flex-1 truncate" style={{ fontSize: 36, fontWeight: 600 }}>
                   {line.name}
                 </div>
-                <Mono size={32} color="var(--color-pale)">
-                  {line.score}
-                </Mono>
+                <div className="flex flex-col items-end">
+                  <Mono size={32} color="var(--color-pale)">
+                    {line.score}
+                  </Mono>
+                  {breakdown && perGame?.[line.playerId] && (
+                    <div className="flex" style={{ gap: 6 }}>
+                      {breakdown.map((game) => (
+                        <Mono
+                          key={game.gameId}
+                          size={15}
+                          tracking={0.02}
+                          color={game.accent}
+                        >
+                          {perGame[line.playerId]?.[game.gameId] ?? 0}
+                        </Mono>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>

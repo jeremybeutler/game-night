@@ -18,6 +18,8 @@ interface HostLobbyProps {
   onPick: (id: GameId) => void;
   /** Set when the host tapped a game that isn't built yet. */
   unavailableNotice: string | null;
+  /** Opens the combined cross-game scoreboard. */
+  onShowFinal: () => void;
 }
 
 /**
@@ -32,8 +34,10 @@ export function HostLobby({
   availableModes,
   onPick,
   unavailableNotice,
+  onShowFinal,
 }: HostLobbyProps) {
   const taken = snapshot.players.length;
+  const played = snapshot.session.gamesPlayed.length;
 
   return (
     <div
@@ -148,11 +152,71 @@ export function HostLobby({
 
         {/* ------------------------------------------------ right: games */}
         <div className="flex flex-col" style={{ gap: 28 }}>
-          <div
-            style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em' }}
-          >
-            {taken > 0 ? `Pick a game, ${snapshot.players[0]!.name}` : 'Pick a game'}
+          <div className="flex items-end justify-between" style={{ gap: 24 }}>
+            <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em' }}>
+              {played === 0
+                ? taken > 0
+                  ? `Pick a game, ${snapshot.players[0]!.name}`
+                  : 'Pick a game'
+                : 'Pick another'}
+            </div>
+            {/* Only offered once there is something to total up. */}
+            {played > 0 && (
+              <button
+                type="button"
+                onClick={onShowFinal}
+                style={{
+                  padding: '16px 30px',
+                  borderRadius: 99,
+                  border: '3px solid rgba(251,251,251,.3)',
+                  fontSize: 26,
+                  fontWeight: 700,
+                  color: '#FBFBFB',
+                  flex: 'none',
+                }}
+              >
+                Final scores
+              </button>
+            )}
           </div>
+
+          {played > 0 && (
+            <div className="flex flex-wrap items-center" style={{ gap: 12 }}>
+              <Mono size={20} color="var(--color-meta)">
+                {played} {played === 1 ? 'game' : 'games'} in
+              </Mono>
+              {snapshot.session.standings.slice(0, 6).map((line, i) => (
+                <div
+                  key={line.playerId}
+                  className="flex items-center"
+                  style={{
+                    gap: 10,
+                    padding: '10px 18px',
+                    borderRadius: 99,
+                    background: i === 0 ? 'rgba(168,243,155,.16)' : 'rgba(251,251,251,.06)',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: '50%',
+                      background: line.color,
+                    }}
+                  />
+                  <div
+                    style={{
+                      fontSize: 22,
+                      fontWeight: 600,
+                      color: i === 0 ? '#FBFBFB' : '#8A97AB',
+                    }}
+                  >
+                    {line.name} {line.total}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {unavailableNotice && (
             <Mono size={20} tracking={0.06} color="#FC835E">

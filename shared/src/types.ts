@@ -52,6 +52,31 @@ export interface RoomSnapshot {
   createdAt: number;
   /** Bumped on every mutation. Clients drop out-of-order snapshots. */
   version: number;
+  /** Running totals across the games played so far in this room. */
+  session: SessionSummary;
+}
+
+/** One player's running total across every game played this sitting. */
+export interface SessionStanding {
+  playerId: PlayerId;
+  name: string;
+  color: string;
+  total: number;
+  /** gameId -> points scored in that game. */
+  perGame: Record<string, number>;
+}
+
+/**
+ * Cross-game scoring for one room.
+ *
+ * Lives on the room snapshot rather than inside a game frame, because it has
+ * to outlive any single game — it is what lets a group play all three and get
+ * one combined result.
+ */
+export interface SessionSummary {
+  /** Game ids in the order they were played. */
+  gamesPlayed: string[];
+  standings: SessionStanding[];
 }
 
 /** Identity handed back to a player so it can prove who it is on reconnect. */

@@ -9,6 +9,8 @@ import { HostStage } from '../design/HostStage';
 import { HostLanding } from './HostLanding';
 import { HostLobby } from './HostLobby';
 import { HostGame } from './games/HostGame';
+import { ScoreboardScreen } from './games/Scoreboard';
+import { gameById as catalogueEntry } from '@gn/shared';
 
 /**
  * The host screen container: owns room state, picks which stage to show.
@@ -22,6 +24,8 @@ export function Host() {
   const frame = useHostFrame();
   const socket = getSocket();
   const [notice, setNotice] = useState<string | null>(null);
+  /** The combined cross-game board, opened from the lobby. */
+  const [showFinal, setShowFinal] = useState(false);
 
   const onPick = useCallback(
     async (id: GameId): Promise<void> => {
@@ -30,6 +34,7 @@ export function Host() {
         return;
       }
       setNotice(null);
+      setShowFinal(false);
       const result = await emitWithAck<Result<RoomSnapshot>>((ack) =>
         socket.emit(EVENTS.HOST_START_GAME, { gameModeId: id }, ack),
       ).catch(() => null);
@@ -46,9 +51,40 @@ export function Host() {
     : `${location.origin}/play`;
   const displayUrl = `${location.host}/play`;
 
+  const session = room.snapshot?.session;
+
   return (
     <HostStage>
-      {room.snapshot && frame && room.snapshot.phase === 'in-game' ? (
+      {room.snapshot && showFinal && session ? (
+        <ScoreboardScreen
+          headline={
+            session.standings[0]
+              ? `${session.standings[0].name} takes the night`
+              : 'Nobody takes the night'
+          }
+          standings={session.standings.map((line) => ({
+            playerId: line.playerId,
+            name: line.name,
+            color: line.color,
+            score: line.total,
+          }))}
+          chrome={`GAME OVER · ${session.gamesPlayed.length} ${
+            session.gamesPlayed.length === 1 ? 'GAME' : 'GAMES'
+          } PLAYED`}
+          roomCode={room.snapshot.code}
+          isSessionFinal
+          breakdown={session.gamesPlayed.map((id) => ({
+            gameId: id,
+            gameName: catalogueEntry(id)?.name ?? id,
+            accent: catalogueEntry(id)?.accent ?? '#8A97AB',
+          }))}
+          perGame={Object.fromEntries(
+            session.standings.map((line) => [line.playerId, line.perGame]),
+          )}
+          onPlayAgain={() => setShowFinal(false)}
+          onNewRoom={() => void room.closeRoom()}
+        />
+      ) : room.snapshot && frame && room.snapshot.phase === 'in-game' ? (
         <HostGame frame={frame} roomCode={room.snapshot.code} />
       ) : room.snapshot ? (
         <HostLobby
@@ -59,6 +95,7 @@ export function Host() {
           availableModes={availableModes}
           onPick={(id) => void onPick(id)}
           unavailableNotice={notice}
+          onShowFinal={() => setShowFinal(true)}
         />
       ) : (
         <HostLanding

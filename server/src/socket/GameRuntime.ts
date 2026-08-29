@@ -125,11 +125,32 @@ export class GameRuntime {
       this.guard(room, () => engine.stop());
       // Fold this game's points into the session running total, so a group can
       // play all three and still get one combined result.
+      // Everyone seated gets a line for this game, including a zero. Folding
+      // only the score book would drop anyone who scored nothing, so they
+      // would vanish from the session board rather than sitting at the bottom
+      // of it — which is where they belong.
       const tally = room.session.byPlayer;
-      for (const [playerId, points] of engine.scoreBook.entries()) {
-        const perGame = tally.get(playerId) ?? new Map<string, number>();
-        perGame.set(finishedId, points);
-        tally.set(playerId, perGame);
+      const scored = new Map(engine.scoreBook.entries());
+      for (const player of room.list()) {
+        const record = tally.get(player.id) ?? {
+          name: player.name,
+          color: player.color,
+          perGame: new Map<string, number>(),
+        };
+        record.name = player.name;
+        record.color = player.color;
+        record.perGame.set(finishedId, scored.get(player.id) ?? 0);
+        tally.set(player.id, record);
+      }
+
+      // Someone who scored but has since left still keeps their points.
+      for (const [playerId, points] of scored) {
+        if (tally.has(playerId)) continue;
+        tally.set(playerId, {
+          name: 'Someone',
+          color: '#8A97AB',
+          perGame: new Map([[finishedId, points]]),
+        });
       }
       if (!room.session.gamesPlayed.includes(finishedId)) {
         room.session.gamesPlayed.push(finishedId);

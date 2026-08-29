@@ -8,10 +8,8 @@ Node + Express + Socket.IO, React + Vite + Tailwind, TypeScript throughout. Room
 lives in memory, keyed by room code. No database. Deploys to Render as a **single web
 service**.
 
-> **Stage 1 of 6 is complete: room infrastructure.** Create, join by code, live player
-> list, reconnect, disconnect handling — plus the host landing, host lobby, and the two
-> phone screens that belong to the room layer (P1 Join, P2 Waiting). No game logic yet;
-> the three game cards render from the catalogue and report themselves unavailable.
+**All six stages are complete**: room infrastructure, the design system, all three game
+modes, deployment config, and cross-game session scoring.
 
 ---
 
@@ -38,7 +36,10 @@ npm run build && npm start
 | `npm run build` | Builds the client into `client/dist` |
 | `npm start` | Single process: API + static client |
 | `npm run typecheck` | `tsc --noEmit` across all three workspaces |
-| `npm run smoke` | 26-assertion end-to-end socket test |
+| `npm run smoke` | room-layer socket test (26 assertions) |
+| `npm run test:rules` | pure game rules — scoring, pairing, planning (64) |
+| `npm run test:games` | full games over real sockets (68) |
+| `npm test` | typecheck + rules |
 
 ---
 
@@ -145,7 +146,65 @@ with no I/O, and swapping the in-memory `Map` for Redis later touches one file. 
 thumb: **if you're writing an `if` about players or capacity in `socket/`, it belongs in
 `rooms/`.**
 
-### Adding a game mode (stages 2, 4, 5)
+### The round engine
+
+`GameEngine` owns the clock, the phase machine, and the score book. A mode is a
+*description*, not a driver: it declares its phases (`durationMs`, `isComplete`, `next`)
+and renders two views. Modes never call `setTimeout`, never track "has everyone answered
+yet", and never format a countdown — which is why there is one implementation of rounds,
+timers, and scoring rather than three.
+
+Two details worth knowing:
+
+- **Timers are absolute deadlines, not ticks.** The server sends `{endsAt, durationMs}`
+  and clients count down locally. A phone that misses traffic still shows the right
+  number, and twelve phones cost zero per-second messages.
+- **Every phone gets its own frame**, rendered independently. No phone is ever sent
+  another player's view to filter client-side. This is what makes Vibin' It's private
+  prompts safe.
+
+`Collection` (in `engine/`) is the reusable pre-game phase: submission quotas, a typing
+indicator, and the "can we start yet" rule. Friend Trivia needs it first, but nothing in
+it is trivia-specific.
+
+### The three games
+
+**Vibelash** — 3 rounds (configurable). Each prompt goes to exactly two players so
+answers pair head to head. With an odd player count one player writes twice, and who
+that is rotates each round; benching somebody is worse at a party. Authors cannot vote
+on their own matchup — enforced server-side, not just hidden. Missed deadlines get a
+filler answer that can attract votes but never scores. The pool doubles each round
+(800 / 1600 / 3200) and each answer takes its share of the votes rounded to the nearest
+50, so a 6-2 split in round 2 pays exactly +1200 and +400.
+
+**Vibin' It** — social deduction played in the room; the app distributes prompts and
+handles voting but never records the physical answers. One Faker per round, rotated so
+nobody is picked twice running. **The Faker is not told.** Their phone view is
+`{kind, actionLabel, prompt}` — there is no `isFaker` field on the wire, the screen is
+one component with no conditional styling and no auto-fitting type, and a test asserts
+the Faker's frame and a sleuth's frame differ in the prompt string and nothing else. The
+Faker votes like everyone else (not voting would be the tell) but their ballot is
+excluded from the catch tally. Catch rule is `majority` by default, `unanimous`
+available. Sleuths take 800 for a correct accusation; the Faker takes 500 per wrong vote
+plus 1500 if uncaught.
+
+**Friend trivia** — players are the content. Two questions each, written on a stepped
+phone form. The host can start once everyone has written *at least one*, so a straggler
+finishing their second never stalls the room. Questions are sampled randomly, capped at
+12, and spread so no two consecutive questions are about the same person. Options are
+shuffled per question. The subject sits out their own question. A correct guess pays
+1000; the subject takes 300 per correct guesser, which rewards a fair question over an
+impossible gotcha.
+
+### Session scoring
+
+Each game's points fold into `room.session` when it ends, keyed by game id, and ride on
+the room snapshot. The lobby shows a running rail once a game has been played, and
+"Final scores" opens the combined board with a per-game breakdown. Everyone seated gets
+a per-game line including a zero, so a player who scored nothing sits at the bottom of
+the board rather than vanishing from it.
+
+### Adding a game mode
 
 Nothing in `rooms/` or `socket/` imports a concrete mode.
 
@@ -267,6 +326,20 @@ Flagged rather than silently absorbed:
   and "ROUND 2 OF 3". The spec wins — it is configurable either way.
 - **Name length.** Set to 12, because the join screen says "Twelve characters" out loud.
 - **QR placeholder** is now a real QR encoding `/play?code=XXXX`.
+- **Vibelash host write screen.** The mock shows one big prompt, which only works if the
+  whole room answers the same thing. Prompts are paired two-players-to-one, so there is
+  no single prompt to show; the headline takes that slot at the same size and prompts
+  appear on the matchup screen, where the mock also shows them.
+- **Reveal screens drop the timer bar**, as the mock does — "Next matchup in 5…" says it
+  in words, and a result screen is something to read rather than a deadline to race.
+- **Two identical lies are rejected**, not just a lie matching the truth: duplicate
+  options would render as duplicate buttons.
+- **`host.*` game actions.** Friend Trivia needs the host to start a round early, so
+  `game:action` gained a host-only namespace, role-gated in the transport. The room
+  contract itself is unchanged.
+- **Vibelash prompt content is a stand-in.** `content/vibelash-prompts.json` holds 60
+  prompts written to fill the file; the real one was not present. Replace the file — the
+  schema and loader already match.
 
 ---
 
