@@ -124,9 +124,11 @@ export type HostView =
       subline: string;
     }
   | {
+      /**
+       * The starting gun. No timer bar by design — the client derives the
+       * single numeral from the frame's own timer.
+       */
       kind: 'vibinit.cue';
-      /** Seconds remaining as a single numeral. 0 renders as "GO". */
-      count: number;
       actionLabel: string;
     }
   | {

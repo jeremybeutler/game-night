@@ -1,6 +1,7 @@
 import { GAME_CATALOGUE, type GameCatalogueResponse } from '@gn/shared';
 import type { GameMode } from './GameMode.js';
 import { vibelash } from './modes/vibelash/index.js';
+import { vibinit } from './modes/vibinit/index.js';
 
 /**
  * The one file a new game mode has to touch.
@@ -45,4 +46,5 @@ export function gameCatalogue(): GameCatalogueResponse {
 /** Registration site for built-in modes. The only file a new mode edits. */
 export function registerBuiltInGameModes(): void {
   registerGameMode(vibelash);
+  registerGameMode(vibinit);
 }

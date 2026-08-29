@@ -8,6 +8,14 @@ import {
   VibelashReveal,
   VibelashWrite,
 } from './vibelash/HostVibelash';
+import {
+  VibinitCue,
+  VibinitDiscuss,
+  VibinitIntro,
+  VibinitReveal,
+  VibinitTitles,
+  VibinitVoting,
+} from './vibinit/HostVibinit';
 
 interface HostGameProps {
   frame: GameFrame<HostView>;
@@ -44,7 +52,16 @@ export function HostGame({ frame, roomCode }: HostGameProps) {
    * something to read, not a deadline to race. Suppressing the timer keeps
    * that, without the copy and a bar saying the same thing twice.
    */
-  const barless = new Set(['vibelash.reveal']);
+  const barless = new Set([
+    'vibelash.reveal',
+    // Vibin' It intro, discussion, reveal and titles all carry their own
+    // treatment: the discussion timer IS the screen, and the cue is a
+    // starting gun rather than a progress bar.
+    'vibinit.intro',
+    'vibinit.discuss',
+    'vibinit.reveal',
+    'vibinit.titles',
+  ]);
 
   const shell = (body: React.ReactNode, footerLeft?: React.ReactNode, footerHeight?: number) => (
     <HostShell
@@ -74,6 +91,25 @@ export function HostGame({ frame, roomCode }: HostGameProps) {
 
     case 'vibelash.reveal':
       return shell(<VibelashReveal view={view} />);
+
+    // The cue fills the whole stage: no header, no footer, no bar.
+    case 'vibinit.cue':
+      return <VibinitCue view={view} accent={accent} timer={timer} />;
+
+    case 'vibinit.intro':
+      return shell(<VibinitIntro view={view} accent={accent} />);
+
+    case 'vibinit.discuss':
+      return shell(<VibinitDiscuss view={view} timer={timer} />);
+
+    case 'vibinit.voting':
+      return shell(<VibinitVoting view={view} accent={accent} />);
+
+    case 'vibinit.reveal':
+      return shell(<VibinitReveal view={view} accent={accent} />);
+
+    case 'vibinit.titles':
+      return shell(<VibinitTitles view={view} accent={accent} />);
 
     default:
       return shell(

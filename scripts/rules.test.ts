@@ -12,6 +12,8 @@ import {
   poolForRound,
   sharePoints,
 } from '../server/src/game/modes/vibelash/index.js';
+import { pickFaker } from '../server/src/game/modes/vibinit/faker.js';
+import { wasCaught } from '../server/src/game/modes/vibinit/index.js';
 import type { GamePlayer } from '../shared/src/index.js';
 
 let passed = 0;
@@ -119,6 +121,48 @@ for (const n of [3, 4, 5, 6, 7, 8, 11, 12]) {
     doubledEachRound,
   );
 }
+
+/* ---------------------------------------------------------- faker rotation */
+
+console.log('\nVibin’ It faker rotation');
+
+{
+  const roster = players(6);
+  let previous: string | null = null;
+  const picks: string[] = [];
+  let repeated = 0;
+  for (let round = 0; round < 40; round += 1) {
+    const faker = pickFaker(roster, previous);
+    picks.push(faker);
+    if (faker === previous) repeated += 1;
+    previous = faker;
+  }
+  check('never picks the same Faker twice running (40 rounds)', repeated === 0, repeated);
+  check('rotation still reaches every player', new Set(picks).size === 6, new Set(picks).size);
+}
+
+{
+  // Degenerate case: one player left. Rotation must not deadlock.
+  const solo = players(1);
+  check('single player: returns that player rather than hanging', pickFaker(solo, 'p1') === 'p1');
+}
+
+/* -------------------------------------------------------------- catch rule */
+
+console.log('\nVibin’ It catch rule');
+
+// Only sleuth ballots count — the Faker votes but their own ballot is excluded,
+// which is what the mock's "5 OF 7 VOTES FOUND HIM" implies with 8 players.
+check('majority: 5 of 7 is caught', wasCaught(5, 7, 'majority'));
+check('majority: 3 of 7 is not caught', !wasCaught(3, 7, 'majority'));
+check('majority: an exact half is NOT a majority', !wasCaught(3, 6, 'majority'));
+check('majority: 4 of 6 is caught', wasCaught(4, 6, 'majority'));
+check('unanimous: 6 of 7 is not enough', !wasCaught(6, 7, 'unanimous'));
+check('unanimous: 7 of 7 is caught', wasCaught(7, 7, 'unanimous'));
+check(
+  'nobody voted: the Faker got away',
+  !wasCaught(0, 0, 'majority') && !wasCaught(0, 0, 'unanimous'),
+);
 
 console.log(`
 ${passed} passed, ${failed} failed

@@ -263,9 +263,170 @@ async function vibelash(): Promise<void> {
 
 /* ------------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------------ */
+
+async function vibinit(): Promise<void> {
+  console.log('\nVibin’ It — full game, 6 players');
+
+  const { host, phones, hostFrames, snapshots } = await seatRoom(6);
+
+  // Capture every prompt frame per player, so the Faker's screen can be
+  // compared field by field against a sleuth's.
+  const promptFrames = new Map<string, Array<GameFrame<PhoneView>>>();
+  for (const phone of phones) {
+    promptFrames.set(phone.name, []);
+    phone.socket.on(EVENTS.GAME_EVENT, (event: GameEventMessage) => {
+      if (event.type !== 'phone:frame') return;
+      const frame = event.payload as GameFrame<PhoneView>;
+
+      if (frame.view.kind === 'vibinit.prompt' && frame.phase === 'cue') {
+        promptFrames.get(phone.name)!.push(frame);
+      }
+
+      if (frame.view.kind === 'vibinit.vote' && !frame.view.votedFor) {
+        const view = frame.view;
+        const target = view.candidates.find((c) => c.id !== view.selfId);
+        if (target) {
+          phone.socket.emit(
+            EVENTS.GAME_ACTION,
+            { type: 'vibinit.vote', targetId: target.id } as never,
+            () => undefined,
+          );
+        }
+      }
+    });
+  }
+
+  const started = await new Promise<Result<RoomSnapshot>>((resolve) =>
+    host.emit(
+      EVENTS.HOST_START_GAME,
+      {
+        gameModeId: 'vibinit',
+        config: {
+          rounds: 3,
+          introMs: 600,
+          cueMs: 900,
+          discussMs: 800,
+          voteMs: 2_000,
+          revealMs: 600,
+          titlesMs: 600,
+        },
+      },
+      resolve,
+    ),
+  );
+  check('host starts Vibin’ It', started.ok, started);
+
+  await sleep(18_000);
+
+  const kinds = hostFrames.map((f) => f.view.kind);
+  for (const kind of [
+    'vibinit.intro',
+    'vibinit.cue',
+    'vibinit.discuss',
+    'vibinit.voting',
+    'vibinit.reveal',
+    'vibinit.titles',
+  ]) {
+    check(`host saw ${kind}`, kinds.includes(kind as never));
+  }
+
+  const reveals = hostFrames
+    .filter((f) => f.view.kind === 'vibinit.reveal')
+    .map((f) => f.view as Extract<HostView, { kind: 'vibinit.reveal' }>);
+
+  check('three rounds resolved', reveals.length === 3, reveals.length);
+  check(
+    'reveal shows both prompts, and they differ',
+    reveals.every((v) => !!v.realPrompt && !!v.fakerPrompt && v.realPrompt !== v.fakerPrompt),
+  );
+  check('reveal names the Faker and gives a verdict', reveals.every((v) => !!v.fakerName));
+  check('reveal lists who voted for whom', reveals.every((v) => v.votes.length > 0));
+
+  const fakers = reveals.map((v) => v.fakerName);
+  check(
+    'the same player never Fakes twice running',
+    fakers.every((name, i) => i === 0 || name !== fakers[i - 1]),
+    fakers,
+  );
+
+  /* --- the guarantee: Faker and sleuth frames differ in one field only --- */
+
+  let comparisons = 0;
+  const mismatches: string[] = [];
+
+  for (let round = 0; round < fakers.length; round += 1) {
+    const fakerName = fakers[round]!;
+    const fakerFrame = promptFrames.get(fakerName)?.[round];
+    const sleuth = phones.find((p) => p.name !== fakerName)!;
+    const sleuthFrame = promptFrames.get(sleuth.name)?.[round];
+    if (!fakerFrame || !sleuthFrame) continue;
+    comparisons += 1;
+
+    const frameKeys = Object.keys(fakerFrame).sort().join();
+    if (frameKeys !== Object.keys(sleuthFrame).sort().join()) {
+      mismatches.push(`round ${round + 1}: frame keys differ`);
+    }
+
+    const viewKeys = Object.keys(fakerFrame.view).sort().join();
+    if (viewKeys !== Object.keys(sleuthFrame.view).sort().join()) {
+      mismatches.push(`round ${round + 1}: view keys differ`);
+    }
+
+    // Everything except the prompt string must be byte-identical: same accent,
+    // same chrome, same phase, same timer, same action label.
+    const redact = (f: GameFrame<PhoneView>): string =>
+      JSON.stringify({ ...f, view: { ...f.view, prompt: '<REDACTED>' } });
+    if (redact(fakerFrame) !== redact(sleuthFrame)) {
+      mismatches.push(
+        `round ${round + 1}: ${redact(fakerFrame)} !== ${redact(sleuthFrame)}`,
+      );
+    }
+
+    const fv = fakerFrame.view as Extract<PhoneView, { kind: 'vibinit.prompt' }>;
+    const sv = sleuthFrame.view as Extract<PhoneView, { kind: 'vibinit.prompt' }>;
+    if (fv.prompt === sv.prompt) {
+      mismatches.push(`round ${round + 1}: the Faker was sent the real prompt`);
+    }
+    if ('isFaker' in fv) mismatches.push('the phone view carries an isFaker field');
+  }
+
+  check('compared Faker and sleuth frames in all three rounds', comparisons === 3, comparisons);
+  check(
+    'Faker and sleuth frames differ in the prompt string and NOTHING else',
+    mismatches.length === 0,
+    mismatches,
+  );
+
+  // Nobody should ever receive both prompts, in any frame, in any phase.
+  const leaked = reveals.some((reveal) =>
+    phones.some((phone) =>
+      (promptFrames.get(phone.name) ?? []).some((f) => {
+        const v = f.view as Extract<PhoneView, { kind: 'vibinit.prompt' }>;
+        return v.prompt === reveal.realPrompt && v.prompt === reveal.fakerPrompt;
+      }),
+    ),
+  );
+  check('no phone was ever sent both prompts', !leaked);
+
+  const titles = hostFrames.find((f) => f.view.kind === 'vibinit.titles');
+  const tv = titles?.view as Extract<HostView, { kind: 'vibinit.titles' }> | undefined;
+  check('titles name a winner', !!tv?.winner, tv?.winner);
+  check('titles track Best Faker', !!tv?.bestFaker, tv?.bestFaker);
+
+  const lastSnapshot = snapshots[snapshots.length - 1];
+  check('the room hands itself back to the lobby', lastSnapshot?.phase === 'lobby', lastSnapshot?.phase);
+
+  for (const phone of phones) phone.socket.close();
+  host.close();
+}
+
+/* ------------------------------------------------------------------------ */
+
 async function main(): Promise<void> {
   console.log(`\nGame smoke test against ${URL}`);
   await vibelash();
+  await vibinit();
   console.log(`\n${passed} passed, ${failed} failed\n`);
   process.exit(failed === 0 ? 0 : 1);
 }

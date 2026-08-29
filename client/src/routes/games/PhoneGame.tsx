@@ -3,6 +3,11 @@ import { PhoneShell } from '../../design/PhoneShell';
 import { useGameAction } from '../../hooks/useGameAction';
 import { PhoneIdle } from './PhoneIdle';
 import { PhoneVibelashVote, PhoneVibelashWrite } from './vibelash/PhoneVibelash';
+import {
+  PhoneVibinitDiscuss,
+  PhoneVibinitPrompt,
+  PhoneVibinitVote,
+} from './vibinit/PhoneVibinit';
 
 interface PhoneGameProps {
   frame: GameFrame<PhoneView>;
@@ -14,13 +19,16 @@ export function PhoneGame({ frame }: PhoneGameProps) {
   const send = useGameAction();
 
   const label = timerLabelFor(view.kind);
+  // These screens render the countdown themselves, in their own designed
+  // treatment, so the shell must not also draw a bar above them.
+  const ownTimer = view.kind === 'vibinit.prompt' || view.kind === 'vibinit.discuss';
 
   return (
     <PhoneShell
       accent={accent}
       gameName={gameName}
       chrome={chrome}
-      timer={timer}
+      timer={ownTimer ? null : timer}
       {...(label ? { timerLabel: label } : {})}
     >
       {renderBody()}
@@ -47,6 +55,28 @@ export function PhoneGame({ frame }: PhoneGameProps) {
           />
         );
 
+      case 'vibinit.prompt':
+        return (
+          <PhoneVibinitPrompt
+            view={view}
+            accent={accent}
+            timer={timer}
+            showCue={frame.phase === 'cue'}
+          />
+        );
+
+      case 'vibinit.discuss':
+        return <PhoneVibinitDiscuss timer={timer} />;
+
+      case 'vibinit.vote':
+        return (
+          <PhoneVibinitVote
+            view={view}
+            accent={accent}
+            onVote={(targetId) => send({ type: 'vibinit.vote', targetId })}
+          />
+        );
+
       case 'idle':
         return <PhoneIdle view={view} />;
 
@@ -67,6 +97,8 @@ function timerLabelFor(kind: PhoneView['kind']): string | undefined {
       return 'Time to write';
     case 'vibelash.vote':
       return 'Vote now';
+    case 'vibinit.vote':
+      return 'Who was faking?';
     default:
       return undefined;
   }

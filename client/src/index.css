@@ -44,15 +44,15 @@ body {
   overscroll-behavior: none;
 }
 
+/* Exactly the design's pulse: opacity only, no scale. A 660px numeral that
+   also shrinks reads as broken rather than urgent. */
 @keyframes gn-pulse {
   0%,
   100% {
-    opacity: 0.35;
-    transform: scale(0.85);
+    opacity: 1;
   }
   50% {
-    opacity: 1;
-    transform: scale(1);
+    opacity: 0.45;
   }
 }
 
