@@ -18,7 +18,8 @@
     "smoke": "tsx scripts/smoke.ts",
     "test:rules": "tsx scripts/rules.test.ts",
     "test": "npm run typecheck && npm run test:rules",
-    "test:games": "tsx scripts/game.smoke.ts"
+    "test:games": "tsx scripts/game.smoke.ts",
+    "check:content": "tsx scripts/content.check.ts"
   },
   "engines": {
     "node": ">=20"

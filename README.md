@@ -40,6 +40,7 @@ npm run build && npm start
 | `npm run test:rules` | pure game rules — scoring, pairing, planning (64) |
 | `npm run test:games` | full games over real sockets (68) |
 | `npm test` | typecheck + rules |
+| `npm run check:content` | validate the prompt files (`-- --play` walks every pair) |
 
 ---
 
@@ -337,9 +338,10 @@ Flagged rather than silently absorbed:
 - **`host.*` game actions.** Friend Trivia needs the host to start a round early, so
   `game:action` gained a host-only namespace, role-gated in the transport. The room
   contract itself is unchanged.
-- **Vibelash prompt content is a stand-in.** `content/vibelash-prompts.json` holds 60
-  prompts written to fill the file; the real one was not present. Replace the file — the
-  schema and loader already match.
+- **Content is the real thing.** 60 Vibelash prompts and 43 Vibin' It pairs
+  (18 hands / 13 fingers / 12 point). `npm run check:content` reports on both files;
+  `-- --play` additionally walks every Vibin' It pair through a real game and asserts the
+  Faker's frame stays identical to a sleuth's apart from the prompt string.
 
 ---
 
