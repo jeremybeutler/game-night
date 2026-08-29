@@ -7,6 +7,7 @@ import {
 } from '@gn/shared';
 import { Brand } from '../design/Brand';
 import { Mono } from '../design/Mono';
+import { tilt } from '../design/wobble';
 
 interface HostLobbyProps {
   snapshot: RoomSnapshot;
@@ -107,17 +108,27 @@ export function HostLobby({
               <Mono size={24} tracking={0.06} color="var(--color-pale)">
                 Go to {displayUrl}
               </Mono>
-              <div
-                style={{
-                  fontFamily: "'Space Mono', ui-monospace, monospace",
-                  fontSize: 150,
-                  fontWeight: 700,
-                  letterSpacing: '0.06em',
-                  lineHeight: 0.9,
-                  color: '#FBFBFB',
-                }}
-              >
-                {snapshot.code}
+              {/* Each letter sits at its own angle, hand-set rather than typeset.
+                  A glyph this tall needs a wider swing than a panel to read. */}
+              <div className="flex" style={{ gap: 4 }}>
+                {snapshot.code.split('').map((char, i) => (
+                  <span
+                    key={`${char}-${i}`}
+                    style={{
+                      fontFamily: "'Space Mono', ui-monospace, monospace",
+                      fontSize: 150,
+                      fontWeight: 700,
+                      letterSpacing: '0.06em',
+                      lineHeight: 0.9,
+                      color: '#FBFBFB',
+                      display: 'inline-block',
+                      transformOrigin: '50% 90%',
+                      transform: tilt(`code-${char}-${i}`, 2.8),
+                    }}
+                  >
+                    {char}
+                  </span>
+                ))}
               </div>
               <Mono size={22} color="var(--color-meta)">
                 Enter the code, pick a name
@@ -277,8 +288,12 @@ function SeatGrid({
         {players.map((player) => (
           <div
             key={player.id}
-            className="flex items-center"
-            style={{ gap: 16, opacity: player.connected ? 1 : 0.45 }}
+            className="gn-pop flex items-center"
+            style={{
+              gap: 16,
+              opacity: player.connected ? 1 : 0.45,
+              transform: tilt(player.id),
+            }}
           >
             <div
               className="flex flex-none items-center justify-center"

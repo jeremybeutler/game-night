@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PhoneView } from '@gn/shared';
 import { Mono } from '../../../design/Mono';
+import { audio } from '../../../lib/audio';
 
 /* ------------------------------------------------------------------ write */
 
@@ -27,6 +28,7 @@ export function PhoneVibelashWrite({
     const trimmed = text.trim();
     if (!trimmed || sent) return;
     setSent(true);
+    audio.play('submit');
     onSend(trimmed);
   };
 
@@ -125,9 +127,12 @@ export function PhoneVibelashVote({
           <button
             key={answer.slot}
             type="button"
-            onClick={() => onVote(answer.slot)}
+            onClick={() => {
+              audio.play('lock');
+              onVote(answer.slot);
+            }}
             disabled={disabled}
-            className="flex flex-1 flex-col justify-center text-left transition"
+            className="relative flex flex-1 flex-col justify-center overflow-hidden text-left transition active:scale-[.98]"
             style={{
               borderRadius: 24,
               background: '#11274C',
@@ -138,6 +143,7 @@ export function PhoneVibelashVote({
               opacity: view.spectating || (view.votedSlot && !chosen) ? 0.45 : 1,
             }}
           >
+            {chosen && <span className="gn-shine" />}
             <Mono size={15} tracking={0.06} color={accent}>
               {answer.slot}
             </Mono>

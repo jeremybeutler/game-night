@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { TimerSpec } from '@gn/shared';
 import { Mono } from './Mono';
 import { TimerBar, TimerNumeral } from './Countdown';
+import { SoundToggle } from './SoundToggle';
 
 interface HostShellProps {
   accent: string;
@@ -35,7 +36,7 @@ export function HostShell({
 }: HostShellProps) {
   return (
     <div
-      className="flex h-full w-full flex-col overflow-hidden"
+      className="gn-grain flex h-full w-full flex-col overflow-hidden"
       style={{ borderRadius: 28, background: '#020E1E' }}
     >
       <div
@@ -72,20 +73,7 @@ export function HostShell({
           >
             Room {roomCode}
           </Mono>
-          <div
-            className="flex items-center"
-            style={{
-              gap: 12,
-              padding: '14px 24px',
-              borderRadius: 99,
-              background: 'rgba(251,251,251,.08)',
-            }}
-          >
-            <div
-              style={{ width: 14, height: 14, borderRadius: '50%', background: '#A8F39B' }}
-            />
-            <Mono size={22}>Sound on</Mono>
-          </div>
+          <SoundToggle />
         </div>
       </div>
 

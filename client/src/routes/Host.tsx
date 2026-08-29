@@ -4,6 +4,7 @@ import { useHostRoom } from '../hooks/useHostRoom';
 import { useServerWake } from '../hooks/useServerWake';
 import { useGameCatalogue } from '../hooks/useGameCatalogue';
 import { useHostFrame } from '../hooks/useGameFrame';
+import { useHostAudio } from '../hooks/useGameAudio';
 import { emitWithAck, getSocket } from '../lib/socket';
 import { HostStage } from '../design/HostStage';
 import { HostLanding } from './HostLanding';
@@ -26,6 +27,11 @@ export function Host() {
   const [notice, setNotice] = useState<string | null>(null);
   /** The combined cross-game board, opened from the lobby. */
   const [showFinal, setShowFinal] = useState(false);
+
+  // Music follows the room: the lobby bed while waiting, the game's own loop
+  // once one starts, and intensity driven by the phase and its clock.
+  const inGame = !!room.snapshot && room.snapshot.phase === 'in-game' && !!frame;
+  useHostAudio(frame, !inGame);
 
   const onPick = useCallback(
     async (id: GameId): Promise<void> => {

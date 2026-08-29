@@ -1,5 +1,7 @@
 import type { HostView, VibelashAnswerView } from '@gn/shared';
 import { Mono } from '../../../design/Mono';
+import { tilt } from '../../../design/wobble';
+import { Burst, Underline } from '../../../design/Scrawl';
 
 /* ------------------------------------------------------------------ write */
 
@@ -144,13 +146,16 @@ export function VibelashMatchup({
         }}
       >
         <AnswerCard slot="A" text={view.answers[0]?.text ?? ''} highlighted />
-        <div className="flex items-center justify-center">
+        <div className="relative flex items-center justify-center">
+          <Burst />
           <div
+            className="relative"
             style={{
               fontSize: 56,
               fontWeight: 900,
               color: '#8A97AB',
               letterSpacing: '-0.02em',
+              zIndex: 2,
             }}
           >
             vs
@@ -173,7 +178,7 @@ function AnswerCard({
 }) {
   return (
     <div
-      className="flex flex-col justify-between"
+      className="gn-dots gn-sticker flex flex-col justify-between"
       style={{
         background: '#11274C',
         border: `5px solid ${highlighted ? '#FC835E' : 'rgba(251,251,251,.16)'}`,
@@ -182,6 +187,7 @@ function AnswerCard({
         minHeight: 520,
         boxSizing: 'border-box',
         gap: 32,
+        transform: tilt(`matchup-${slot}`, slot === 'A' ? -1 : 1),
       }}
     >
       <Mono size={30} tracking={0.06} color={highlighted ? '#FC835E' : '#BADBFF'}>
@@ -220,8 +226,11 @@ export function VibelashReveal({
       className="flex flex-1 flex-col"
       style={{ gap: 44, padding: '20px 72px 56px', boxSizing: 'border-box' }}
     >
-      <div style={{ fontSize: 88, fontWeight: 900, letterSpacing: '-0.04em' }}>
-        {view.headline}
+      <div className="relative inline-block self-start">
+        <div style={{ fontSize: 88, fontWeight: 900, letterSpacing: '-0.04em' }}>
+          {view.headline}
+        </div>
+        <Underline />
       </div>
 
       <div
@@ -250,13 +259,14 @@ function RevealCard({ answer, won }: { answer: VibelashAnswerView; won: boolean 
 
   return (
     <div
-      className="flex flex-col justify-between"
+      className="gn-dots gn-sticker flex flex-col justify-between"
       style={{
         background: won ? '#FC835E' : '#11274C',
         color: ink,
         borderRadius: 28,
         padding: 48,
         gap: 28,
+        transform: tilt(`reveal-${answer.slot}`, won ? -1 : 0.8),
       }}
     >
       <div className="flex items-center justify-between">
@@ -277,7 +287,19 @@ function RevealCard({ answer, won }: { answer: VibelashAnswerView; won: boolean 
           </div>
           <div style={{ fontSize: 44, fontWeight: 800 }}>{answer.authorName}</div>
         </div>
-        <Mono size={40} weight={700} color={won ? undefined : '#8A97AB'}>
+        {/* The score lands as a rubber stamp rather than appearing. */}
+        <Mono
+          key={answer.points}
+          size={40}
+          weight={700}
+          color={won ? undefined : '#8A97AB'}
+          className="gn-slam"
+          style={{
+            border: `4px solid ${won ? '#020E1E' : 'rgba(251,251,251,.3)'}`,
+            borderRadius: 10,
+            padding: '4px 14px',
+          }}
+        >
           +{answer.points}
         </Mono>
       </div>

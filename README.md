@@ -226,6 +226,53 @@ singletons and one process runs many rooms of the same mode.
 
 ---
 
+## Sound and music
+
+`client/src/lib/audio.ts` is the whole audio layer, synthesised with WebAudio — no files,
+no licensing, nothing to fetch on a cold start. Fourteen cues plus four adaptive music
+loops in about 15&nbsp;KB of code.
+
+**Music is host-only.** Twelve phones each playing an unsynchronised background loop would
+be unbearable, so phones get short tick feedback for their own taps and nothing else.
+
+**The music adapts rather than restarts.** Each game has one loop; layers arm and disarm on
+bar lines as the phase changes — bass and a soft hat while waiting, the full kit while
+writing, and a driving octave pulse with tambourine in the last ten seconds. Tempo never
+changes, because changing BPM mid-game is the thing that actually sounds broken; the energy
+comes from subdivision (hats move quarters → eighths → sixteenths) and density. A rise is
+announced by a one-beat tom fill in the preceding bar.
+
+Waiting states stay deliberately calm: the lobby, the beat between rounds, and Vibin' It's
+reading window, where a busy groove would just be noise while people concentrate on a
+prompt. The phase-to-intensity table lives in `hooks/useGameAudio.ts`.
+
+The starting gun cuts the bed entirely for four seconds — a groove underneath fights a
+countdown the whole room has to act on. Reveal stings duck the music 9&nbsp;dB rather than
+cutting it. The "SOUND ON" pill in the mocks is now a real toggle, and the choice persists.
+
+Nothing plays until a user gesture, because browsers suspend audio contexts until then.
+
+## Breaking the clean look
+
+The editorial design is deliberately precise; a party game wants some mess. Six effects —
+deterministic tilt, sticker shadows, film grain, chunky outlines, halftone dots, and
+hand-drawn scrawl — each driven by a single CSS variable, so intensity is one decision
+rather than a rewrite. Swap the class on `<html>`:
+
+```html
+<html class="gn-loose">    <!-- default: a degree or two off square -->
+<html class="gn-jackbox">  <!-- full sticker-book -->
+<html>                     <!-- the original editorial look -->
+```
+
+Tilt is **seeded from a stable id**, never random per render — otherwise the whole board
+twitches on every state update, which is how this effect usually goes wrong. All motion is
+disabled under `prefers-reduced-motion`.
+
+Two places deliberately stay clean: **the Vibin' It prompt card**, where a texture or tilt
+that rendered differently for a short Faker prompt versus a long real one would be a tell,
+and **the countdown bar**, which has to be read instantly from across a room.
+
 ## Design system
 
 Tokens live in `client/src/index.css` under `@theme`. Inter for anything said out loud,

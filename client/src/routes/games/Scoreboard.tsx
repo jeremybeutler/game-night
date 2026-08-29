@@ -1,6 +1,8 @@
 import type { ScoreLine } from '@gn/shared';
 import { Brand } from '../../design/Brand';
 import { Mono } from '../../design/Mono';
+import { Confetti } from '../../design/Confetti';
+import { tilt } from '../../design/wobble';
 
 interface ScoreboardScreenProps {
   headline: string;
@@ -40,12 +42,13 @@ export function ScoreboardScreen({
 
   return (
     <div
-      className="flex h-full w-full flex-col overflow-hidden"
+      className="gn-grain relative flex h-full w-full flex-col overflow-hidden"
       style={{
         borderRadius: 28,
         background: 'radial-gradient(120% 100% at 50% 0%, #11274C 0%, #020E1E 62%)',
       }}
     >
+      <Confetti />
       <div
         className="flex flex-none items-center justify-between"
         style={{ height: 110, padding: '0 56px' }}
@@ -249,7 +252,10 @@ function Plinth({
   if (!line) return <div />;
 
   return (
-    <div className="flex flex-col items-center" style={{ gap: 20 }}>
+    <div
+      className="gn-rise flex flex-col items-center"
+      style={{ gap: 20, animationDelay: `${(4 - rank) * 0.14}s` }}
+    >
       <div
         className="flex items-center justify-center"
         style={{
@@ -275,8 +281,9 @@ function Plinth({
         what a podium should do anyway.
       */}
       <div
-        className="flex w-full flex-col items-center"
+        className="gn-sticker flex w-full flex-col items-center"
         style={{
+          transform: tilt(`plinth-${rank}`, 0.5),
           background: winner ? line.color : '#11274C',
           color: winner ? '#020E1E' : '#FBFBFB',
           borderRadius: '20px 20px 0 0',

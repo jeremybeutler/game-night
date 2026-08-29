@@ -1,6 +1,7 @@
 import type { PhoneView, TimerSpec } from '@gn/shared';
 import { Mono } from '../../../design/Mono';
 import { useCountdown } from '../../../design/Countdown';
+import { audio } from '../../../lib/audio';
 
 /**
  * P5 / P6 — the Vibin' It prompt screen.
@@ -167,8 +168,11 @@ export function PhoneVibinitVote({
             key={candidate.id}
             type="button"
             disabled={isSelf || view.votedFor !== null}
-            onClick={() => onVote(candidate.id)}
-            className="flex flex-1 items-center text-left transition"
+            onClick={() => {
+              audio.play('lock');
+              onVote(candidate.id);
+            }}
+            className="flex flex-1 items-center text-left transition active:scale-[.98]"
             style={{
               borderRadius: 18,
               background: chosen ? accent : '#11274C',

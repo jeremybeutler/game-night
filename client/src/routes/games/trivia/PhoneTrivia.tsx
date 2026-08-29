@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PhoneView } from '@gn/shared';
 import { Mono } from '../../../design/Mono';
+import { audio } from '../../../lib/audio';
 
 const SLOTS = ['A', 'B', 'C'] as const;
 
@@ -78,6 +79,7 @@ export function PhoneTriviaCollect({
       return setError('The two lies need to be different.');
     }
     setError(null);
+    audio.play('submit');
     onSubmit({ index: view.step - 1, ...trimmed });
   };
 
@@ -232,8 +234,11 @@ export function PhoneTriviaGuess({
               key={option.id}
               type="button"
               disabled={view.guessedId !== null}
-              onClick={() => onGuess(option.id)}
-              className="flex flex-1 items-center text-left transition"
+              onClick={() => {
+                audio.play('lock');
+                onGuess(option.id);
+              }}
+              className="relative flex flex-1 items-center overflow-hidden text-left transition active:scale-[.98]"
               style={{
                 borderRadius: 20,
                 background: '#11274C',
@@ -244,6 +249,7 @@ export function PhoneTriviaGuess({
                 opacity: view.guessedId && !chosen ? 0.45 : 1,
               }}
             >
+              {chosen && <span className="gn-shine" />}
               <Mono size={20} weight={700} tracking={0} color={accent} style={{ flex: 'none' }}>
                 {SLOTS[i]}
               </Mono>

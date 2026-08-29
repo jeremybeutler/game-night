@@ -4,6 +4,7 @@ import { normalizeRoomCode } from '@gn/shared';
 import { usePlayerRoom } from '../hooks/usePlayerRoom';
 import { useServerWake } from '../hooks/useServerWake';
 import { usePhoneFrame } from '../hooks/useGameFrame';
+import { usePhoneAudio } from '../hooks/useGameAudio';
 import { PhoneJoin } from './PhoneJoin';
 import { PhoneWaiting } from './PhoneWaiting';
 import { PhoneGame } from './games/PhoneGame';
@@ -17,6 +18,7 @@ export function Phone() {
   const room = usePlayerRoom();
   const wake = useServerWake(room.connected);
   const frame = usePhoneFrame();
+  usePhoneAudio(frame);
   const [params] = useSearchParams();
   // Prefilled from the QR link on the host screen, so a scan only needs a name.
   const [code, setCode] = useState(() => normalizeRoomCode(params.get('code') ?? ''));
