@@ -113,6 +113,12 @@ export interface PlayerConnectionPayload {
 
 export interface StartGamePayload {
   gameModeId: string;
+  /**
+   * Per-game overrides merged over the mode's defaults — round count, phase
+   * durations, catch rule. Optional, so this stays backwards compatible with
+   * the stage 1 contract.
+   */
+  config?: Record<string, unknown>;
 }
 
 /**

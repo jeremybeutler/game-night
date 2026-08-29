@@ -17,6 +17,7 @@ import {
   type RoomSnapshot,
   type ServerToClientEvents,
   type SocketData,
+  type GameActionPayload,
   type StartGamePayload,
 } from '@gn/shared';
 import { config } from '../config.js';
@@ -191,7 +192,9 @@ export function createSocketServer(httpServer: HttpServer): {
       if (!isObject(payload) || typeof payload.gameModeId !== 'string') {
         return reply(ack, err('UNKNOWN_GAME_MODE'));
       }
-      reply<RoomSnapshot>(ack, runtime.start(binding.code, payload.gameModeId));
+      const config =
+        isObject(payload.config) ? (payload.config as Record<string, unknown>) : {};
+      reply<RoomSnapshot>(ack, runtime.start(binding.code, payload.gameModeId, config));
     });
 
     socket.on(EVENTS.HOST_END_GAME, (ack) => {
@@ -267,7 +270,14 @@ export function createSocketServer(httpServer: HttpServer): {
       if (!isObject(action) || typeof action.type !== 'string') {
         return reply(ack, err('INTERNAL', 'Malformed game action.'));
       }
-      reply(ack, runtime.dispatch(binding.code, binding.playerId, action));
+      reply(
+        ack,
+        runtime.dispatch(
+          binding.code,
+          binding.playerId,
+          action as unknown as GameActionPayload,
+        ),
+      );
     });
 
     socket.on('disconnect', (reason) => {

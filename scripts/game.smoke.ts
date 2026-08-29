@@ -1,0 +1,276 @@
+/**
+ * Plays complete games over real sockets against a running server.
+ *
+ * Timers are driven right down through the per-game config, so a full match
+ * takes seconds. This is the test that catches wiring problems the pure rule
+ * tests can't see: phase ordering, private views, deadline handling, and the
+ * hand-back to the lobby.
+ *
+ *   npm run dev:server     # in one terminal
+ *   npm run test:games     # in another
+ */
+import { io, type Socket } from 'socket.io-client';
+import {
+  EVENTS,
+  type ClientToServerEvents,
+  type CreateRoomResult,
+  type GameEventMessage,
+  type GameFrame,
+  type HostView,
+  type JoinRoomResult,
+  type PhoneView,
+  type Result,
+  type RoomSnapshot,
+  type ServerToClientEvents,
+} from '@gn/shared';
+
+const URL = process.env.SERVER_URL ?? 'http://localhost:3001';
+type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+let passed = 0;
+let failed = 0;
+
+function check(label: string, condition: boolean, detail?: unknown): void {
+  if (condition) {
+    passed += 1;
+    console.log(`  PASS  ${label}`);
+  } else {
+    failed += 1;
+    console.error(`  FAIL  ${label}`, detail ?? '');
+  }
+}
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+function connect(): Promise<AppSocket> {
+  return new Promise((resolve, reject) => {
+    const socket: AppSocket = io(URL, { transports: ['websocket'], forceNew: true });
+    socket.once('connect', () => resolve(socket));
+    socket.once('connect_error', reject);
+  });
+}
+
+interface Phone {
+  socket: AppSocket;
+  name: string;
+  frames: Array<GameFrame<PhoneView>>;
+  latest: GameFrame<PhoneView> | null;
+}
+
+async function seatRoom(playerCount: number): Promise<{
+  host: AppSocket;
+  code: string;
+  phones: Phone[];
+  hostFrames: Array<GameFrame<HostView>>;
+  snapshots: RoomSnapshot[];
+}> {
+  const host = await connect();
+  const created = await new Promise<Result<CreateRoomResult>>((resolve) =>
+    host.emit(EVENTS.HOST_CREATE_ROOM, {}, resolve),
+  );
+  if (!created.ok) throw new Error('could not create room');
+  const code = created.data.snapshot.code;
+
+  const hostFrames: Array<GameFrame<HostView>> = [];
+  const snapshots: RoomSnapshot[] = [];
+  host.on(EVENTS.GAME_EVENT, (event: GameEventMessage) => {
+    if (event.type === 'host:frame') hostFrames.push(event.payload as GameFrame<HostView>);
+  });
+  host.on(EVENTS.ROOM_SNAPSHOT, (snapshot) => snapshots.push(snapshot));
+
+  const names = ['Sam', 'Priya', 'Dev', 'Nina', 'Marcus', 'Jo', 'Tess', 'Ravi'];
+  const phones: Phone[] = [];
+  for (let i = 0; i < playerCount; i += 1) {
+    const socket = await connect();
+    const phone: Phone = { socket, name: names[i]!, frames: [], latest: null };
+    socket.on(EVENTS.GAME_EVENT, (event: GameEventMessage) => {
+      if (event.type !== 'phone:frame') return;
+      const frame = event.payload as GameFrame<PhoneView>;
+      phone.frames.push(frame);
+      phone.latest = frame;
+    });
+    const joined = await new Promise<Result<JoinRoomResult>>((resolve) =>
+      socket.emit(EVENTS.PLAYER_JOIN_ROOM, { code, name: phone.name }, resolve),
+    );
+    if (!joined.ok) throw new Error(`${phone.name} could not join: ${joined.error.code}`);
+    phones.push(phone);
+  }
+
+  await sleep(150);
+  return { host, code, phones, hostFrames, snapshots };
+}
+
+/* ------------------------------------------------------------------------ */
+
+async function vibelash(): Promise<void> {
+  console.log('\nVibelash — full game, 5 players (odd count)');
+
+  // Five players exercises the odd-count path: one person writes twice.
+  const { host, phones, hostFrames, snapshots } = await seatRoom(5);
+
+  // One player never answers anything, so the deadline has to produce a filler
+  // and the round has to move on without them.
+  const silent = phones[4]!;
+  const answered = new Set<string>();
+  let spectatorSawOwnMatchup = false;
+  let spectatorTriedToVote = false;
+
+  for (const phone of phones) {
+    phone.socket.on(EVENTS.GAME_EVENT, (event: GameEventMessage) => {
+      if (event.type !== 'phone:frame') return;
+      const frame = event.payload as GameFrame<PhoneView>;
+      const view = frame.view;
+
+      if (view.kind === 'vibelash.write' && phone !== silent) {
+        const key = `${phone.name}:${view.prompt}`;
+        if (answered.has(key)) return;
+        answered.add(key);
+        phone.socket.emit(
+          EVENTS.GAME_ACTION,
+          { type: 'vibelash.answer', text: `${phone.name} says something unhinged` } as never,
+          () => undefined,
+        );
+      }
+
+      if (view.kind === 'vibelash.vote') {
+        if (view.spectating) {
+          spectatorSawOwnMatchup = true;
+          // Authors must be refused even if a hacked client tries anyway.
+          if (!spectatorTriedToVote) {
+            spectatorTriedToVote = true;
+            phone.socket.emit(
+              EVENTS.GAME_ACTION,
+              { type: 'vibelash.vote', slot: 'A' } as never,
+              () => undefined,
+            );
+          }
+          return;
+        }
+        if (view.votedSlot) return;
+        phone.socket.emit(
+          EVENTS.GAME_ACTION,
+          { type: 'vibelash.vote', slot: Math.random() < 0.5 ? 'A' : 'B' } as never,
+          () => undefined,
+        );
+      }
+    });
+  }
+
+  const started = await new Promise<Result<RoomSnapshot>>((resolve) =>
+    host.emit(
+      EVENTS.HOST_START_GAME,
+      {
+        gameModeId: 'vibelash',
+        config: {
+          rounds: 2,
+          writeMs: 2_000,
+          voteMs: 1_500,
+          revealMs: 400,
+          scoreboardMs: 500,
+        },
+      },
+      resolve,
+    ),
+  );
+  check('host starts Vibelash', started.ok, started);
+  check('room reports itself in-game', started.ok && started.data.phase === 'in-game');
+
+  // Two rounds of (write + 3 matchups × (vote + reveal)) plus the scoreboard.
+  await sleep(16_000);
+
+  const kinds = hostFrames.map((f) => f.view.kind);
+  check('host saw the write phase', kinds.includes('vibelash.write'));
+  check('host saw matchups', kinds.includes('vibelash.matchup'));
+  check('host saw reveals', kinds.includes('vibelash.reveal'));
+  check('host reached the scoreboard', kinds.includes('scoreboard'));
+
+  const chromes = new Set(hostFrames.map((f) => f.chrome));
+  check(
+    'chrome reads "ROUND n OF 2"',
+    [...chromes].some((c) => c.startsWith('ROUND 1 OF 2')) &&
+      [...chromes].some((c) => c.startsWith('ROUND 2 OF 2')),
+    [...chromes],
+  );
+  check(
+    'matchup chrome names the matchup',
+    [...chromes].some((c) => /ROUND \d OF 2 · MATCHUP \d OF \d/.test(c)),
+    [...chromes],
+  );
+
+  const matchups = hostFrames.filter((f) => f.view.kind === 'vibelash.matchup');
+  const perRound = new Set(
+    matchups.map((f) => (f.view as Extract<HostView, { kind: 'vibelash.matchup' }>).matchupCount),
+  );
+  check('5 players produce 3 matchups per round', perRound.has(3), [...perRound]);
+
+  const voterCounts = new Set(
+    matchups.map((f) => (f.view as Extract<HostView, { kind: 'vibelash.matchup' }>).voterCount),
+  );
+  check('authors are excluded from their own matchup (3 of 5 may vote)', voterCounts.has(3), [
+    ...voterCounts,
+  ]);
+  check('a player saw their own matchup as a spectator', spectatorSawOwnMatchup);
+
+  const reveals = hostFrames.filter((f) => f.view.kind === 'vibelash.reveal');
+  const revealViews = reveals.map(
+    (f) => f.view as Extract<HostView, { kind: 'vibelash.reveal' }>,
+  );
+  check('reveals name a winner and a vote split', revealViews.some((v) => /\d+ to \d+/.test(v.headline)), revealViews[0]?.headline);
+  check(
+    'reveals list who voted for what',
+    revealViews.some((v) => v.answers.some((a) => a.voterNames.length > 0)),
+  );
+  check(
+    'an author who never wrote got a filler answer',
+    revealViews.some((v) => v.answers.some((a) => a.text.startsWith('('))),
+    revealViews.flatMap((v) => v.answers.map((a) => a.text)),
+  );
+  check(
+    'the spectator vote was rejected — no matchup exceeded its voter count',
+    matchups.every((f) => {
+      const view = f.view as Extract<HostView, { kind: 'vibelash.matchup' }>;
+      return view.votesIn <= view.voterCount;
+    }),
+  );
+
+  const scoreboard = hostFrames.find((f) => f.view.kind === 'scoreboard');
+  const standings =
+    scoreboard && (scoreboard.view as Extract<HostView, { kind: 'scoreboard' }>).standings;
+  check('scoreboard ranks every player', standings?.length === 5, standings?.length);
+  check(
+    'points were actually awarded',
+    !!standings && standings.some((s) => s.score > 0),
+    standings?.map((s) => `${s.name}:${s.score}`),
+  );
+  check(
+    'scores are multiples of 50',
+    !!standings && standings.every((s) => s.score % 50 === 0),
+    standings?.map((s) => s.score),
+  );
+  check(
+    'the silent player scored nothing',
+    !!standings && standings.find((s) => s.name === silent.name)?.score === 0,
+    standings?.find((s) => s.name === silent.name),
+  );
+
+  const lastSnapshot = snapshots[snapshots.length - 1];
+  check('the room hands itself back to the lobby', lastSnapshot?.phase === 'lobby', lastSnapshot?.phase);
+
+  for (const phone of phones) phone.socket.close();
+  host.close();
+}
+
+/* ------------------------------------------------------------------------ */
+
+async function main(): Promise<void> {
+  console.log(`\nGame smoke test against ${URL}`);
+  await vibelash();
+  console.log(`\n${passed} passed, ${failed} failed\n`);
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+main().catch((error) => {
+  console.error('\ngame smoke crashed:', error);
+  process.exit(1);
+});

@@ -2,26 +2,28 @@ import {
   EVENTS,
   err,
   ok,
-  type GameAction,
-  type GameEventMessage,
+  type GameActionPayload,
+  type GameFrame,
+  type GamePlayer,
+  type HostView,
+  type PhoneView,
   type PlayerId,
   type Result,
   type RoomCode,
   type RoomSnapshot,
+  type ClientToServerEvents,
+  type InterServerEvents,
+  type ServerToClientEvents,
+  type SocketData,
 } from '@gn/shared';
 import type { Server } from 'socket.io';
-import type {
-  ClientToServerEvents,
-  InterServerEvents,
-  ServerToClientEvents,
-  SocketData,
-} from '@gn/shared';
 import { log } from '../logger.js';
 import type { Room } from '../rooms/Room.js';
 import { toPublicPlayer } from '../rooms/Room.js';
 import type { RoomService } from '../rooms/RoomService.js';
 import { getGameMode } from '../game/registry.js';
-import type { GameModeContext } from '../game/GameMode.js';
+import { GameEngine } from '../game/engine/Engine.js';
+import type { GameTransport } from '../game/GameMode.js';
 import { hostChannel, roomChannel } from './channels.js';
 
 type IO = Server<
@@ -32,11 +34,11 @@ type IO = Server<
 >;
 
 /**
- * Mounts, drives, and unmounts game modes on top of a room.
+ * Bridges the room layer and the game engine.
  *
- * This is the only place that bridges the two layers. Rooms do not know modes
- * exist; modes do not know sockets exist. Everything a mode is allowed to do
- * goes through the context this class builds.
+ * This is the only place the two meet. Rooms do not know games exist; the
+ * engine does not know Socket.IO exists. Everything a game can emit passes
+ * through the transport built here.
  */
 export class GameRuntime {
   constructor(
@@ -44,33 +46,70 @@ export class GameRuntime {
     private readonly rooms: RoomService,
   ) {}
 
-  start(code: RoomCode, modeId: string): Result<RoomSnapshot> {
+  private engineFor(room: Room): GameEngine<unknown> | null {
+    return (room.gameEngine as GameEngine<unknown> | null) ?? null;
+  }
+
+  start(
+    code: RoomCode,
+    modeId: string,
+    config: Record<string, unknown> = {},
+  ): Result<RoomSnapshot> {
     const room = this.rooms.getRoom(code);
     if (!room) return err('ROOM_NOT_FOUND');
 
     const mode = getGameMode(modeId);
     if (!mode) return err('UNKNOWN_GAME_MODE');
 
-    if (room.playerCount < mode.minPlayers) {
+    const seated = room.list().length;
+    if (seated < mode.minPlayers) {
       return err(
         'NO_GAME_MODE',
-        `${mode.displayName} needs at least ${mode.minPlayers} players.`,
+        `${mode.name} needs at least ${mode.minPlayers} players.`,
       );
     }
 
-    // Tear down anything already running before mounting the next mode.
+    // Tear down anything already running before mounting the next game.
     if (room.gameModeId) this.end(code);
 
-    const ctx = this.contextFor(room);
+    const transport: GameTransport = {
+      toHost: (frame: GameFrame<HostView>) => {
+        this.io.to(hostChannel(code)).emit(EVENTS.GAME_EVENT, {
+          type: 'host:frame',
+          payload: frame,
+        });
+      },
+      toPlayer: (playerId: PlayerId, frame: GameFrame<PhoneView>) => {
+        const socketId = room.get(playerId)?.socketId;
+        if (socketId) {
+          this.io.to(socketId).emit(EVENTS.GAME_EVENT, {
+            type: 'phone:frame',
+            payload: frame,
+          });
+        }
+      },
+      // Deferred: a mode may finish from inside its own hook, and unmounting
+      // mid-dispatch would pull the state out from under the engine.
+      finished: () => setImmediate(() => this.end(code)),
+    };
+
+    const engine = new GameEngine(
+      mode,
+      transport,
+      code,
+      () => rosterFor(room),
+      config,
+    );
+
     room.gameModeId = mode.id;
-    room.gameState = mode.createState(ctx);
+    room.gameEngine = engine;
     room.phase = 'in-game';
     room.touch();
 
-    this.guard(room, () => mode.onStart?.(ctx, room.gameState as never));
-
-    log.info('game started', { code, mode: mode.id });
+    log.info('game started', { code, mode: mode.id, players: seated });
     this.io.to(roomChannel(code)).emit(EVENTS.ROOM_SNAPSHOT, room.toSnapshot());
+
+    this.guard(room, () => engine.start());
     return ok(room.toSnapshot());
   }
 
@@ -79,15 +118,27 @@ export class GameRuntime {
     if (!room) return err('ROOM_NOT_FOUND');
     if (!room.gameModeId) return ok(room.toSnapshot());
 
-    const mode = getGameMode(room.gameModeId);
-    if (mode) {
-      const ctx = this.contextFor(room);
-      this.guard(room, () => mode.onEnd?.(ctx, room.gameState as never));
+    const engine = this.engineFor(room);
+    const finishedId = room.gameModeId;
+
+    if (engine) {
+      this.guard(room, () => engine.stop());
+      // Fold this game's points into the session running total, so a group can
+      // play all three and still get one combined result.
+      const tally = room.session.byPlayer;
+      for (const [playerId, points] of engine.scoreBook.entries()) {
+        const perGame = tally.get(playerId) ?? new Map<string, number>();
+        perGame.set(finishedId, points);
+        tally.set(playerId, perGame);
+      }
+      if (!room.session.gamesPlayed.includes(finishedId)) {
+        room.session.gamesPlayed.push(finishedId);
+      }
     }
 
-    log.info('game ended', { code, mode: room.gameModeId });
+    log.info('game ended', { code, mode: finishedId });
     room.gameModeId = null;
-    room.gameState = null;
+    room.gameEngine = null;
     room.phase = 'lobby';
     room.touch();
 
@@ -95,70 +146,39 @@ export class GameRuntime {
     return ok(room.toSnapshot());
   }
 
-  dispatch(code: RoomCode, playerId: PlayerId, action: GameAction): Result<null> {
+  dispatch(code: RoomCode, playerId: PlayerId, action: GameActionPayload): Result<null> {
     const room = this.rooms.getRoom(code);
     if (!room) return err('ROOM_NOT_FOUND');
-    if (!room.gameModeId) return err('NO_GAME_MODE');
+    const engine = this.engineFor(room);
+    if (!engine) return err('NO_GAME_MODE');
 
-    const mode = getGameMode(room.gameModeId);
-    if (!mode) return err('UNKNOWN_GAME_MODE');
-
-    const ctx = this.contextFor(room);
-    this.guard(room, () =>
-      mode.onAction?.(ctx, room.gameState as never, playerId, action),
-    );
+    this.guard(room, () => engine.handleAction(playerId, action));
     return ok(null);
   }
 
-  /** Roster changes are forwarded so a running mode can adapt mid-round. */
+  /** Roster changes are forwarded so a running game can adapt mid-round. */
   notifyPlayerJoined(room: Room, playerId: PlayerId): void {
-    if (!room.gameModeId) return;
-    const mode = getGameMode(room.gameModeId);
-    const player = room.get(playerId);
-    if (!mode || !player) return;
-    const ctx = this.contextFor(room);
-    this.guard(room, () =>
-      mode.onPlayerJoin?.(ctx, room.gameState as never, toPublicPlayer(player)),
-    );
+    const engine = this.engineFor(room);
+    if (!engine) return;
+    this.guard(room, () => engine.playerJoined(playerId));
   }
 
   notifyPlayerLeft(room: Room, playerId: PlayerId): void {
-    if (!room.gameModeId) return;
-    const mode = getGameMode(room.gameModeId);
-    if (!mode) return;
-    const ctx = this.contextFor(room);
-    this.guard(room, () =>
-      mode.onPlayerLeave?.(ctx, room.gameState as never, playerId),
-    );
+    const engine = this.engineFor(room);
+    if (!engine) return;
+    this.guard(room, () => engine.playerLeft(playerId));
   }
 
-  /** The capability object handed to a mode. Nothing else is reachable. */
-  private contextFor(room: Room): GameModeContext {
-    const io = this.io;
-    return {
-      snapshot: room.toSnapshot(),
-      players: room.list().map(toPublicPlayer),
-      broadcast: (event: GameEventMessage) => {
-        io.to(roomChannel(room.code)).emit(EVENTS.GAME_EVENT, event);
-      },
-      sendToHost: (event: GameEventMessage) => {
-        io.to(hostChannel(room.code)).emit(EVENTS.GAME_EVENT, event);
-      },
-      sendToPlayer: (playerId: PlayerId, event: GameEventMessage) => {
-        const socketId = room.get(playerId)?.socketId;
-        if (socketId) io.to(socketId).emit(EVENTS.GAME_EVENT, event);
-      },
-      endGame: () => {
-        // Deferred so a mode can call this from inside its own hook without
-        // re-entering the runtime mid-dispatch.
-        setImmediate(() => this.end(room.code));
-      },
-    };
+  /** A reconnecting phone needs its private view resent immediately. */
+  republish(room: Room): void {
+    const engine = this.engineFor(room);
+    if (!engine) return;
+    this.guard(room, () => engine.publish());
   }
 
   /**
-   * A throwing game mode must never take the room down with it. We log, end
-   * the game, and drop everyone back to the lobby they came from.
+   * A throwing game must never take the room down with it. We log, unmount,
+   * and drop everyone back to the lobby they came from.
    */
   private guard(room: Room, fn: () => void): void {
     try {
@@ -171,7 +191,7 @@ export class GameRuntime {
       });
       const failed = room.gameModeId;
       room.gameModeId = null;
-      room.gameState = null;
+      room.gameEngine = null;
       room.phase = 'lobby';
       room.touch();
       this.io.to(roomChannel(room.code)).emit(EVENTS.SERVER_ERROR, {
@@ -181,4 +201,18 @@ export class GameRuntime {
       this.io.to(roomChannel(room.code)).emit(EVENTS.ROOM_SNAPSHOT, room.toSnapshot());
     }
   }
+}
+
+/** The roster as games see it: identity plus the running score. */
+function rosterFor(room: Room): GamePlayer[] {
+  return room.list().map((player) => {
+    const pub = toPublicPlayer(player);
+    return {
+      id: pub.id,
+      name: pub.name,
+      color: pub.color,
+      connected: pub.connected,
+      score: 0,
+    };
+  });
 }

@@ -1,0 +1,244 @@
+{
+  "prompts": [
+    {
+      "id": "vl001",
+      "text": "The worst possible thing to whisper during a slow dance"
+    },
+    {
+      "id": "vl002",
+      "text": "A terrible name for a cruise ship"
+    },
+    {
+      "id": "vl003",
+      "text": "The real reason the group chat went quiet"
+    },
+    {
+      "id": "vl004",
+      "text": "A rejected slogan for a dentist's office"
+    },
+    {
+      "id": "vl005",
+      "text": "What your pet is definitely thinking about you"
+    },
+    {
+      "id": "vl006",
+      "text": "The worst thing to say right after 'I love you'"
+    },
+    {
+      "id": "vl007",
+      "text": "A bad name for a hospital wing"
+    },
+    {
+      "id": "vl008",
+      "text": "Something you should never bring to a first date"
+    },
+    {
+      "id": "vl009",
+      "text": "The worst possible fortune cookie message"
+    },
+    {
+      "id": "vl010",
+      "text": "A terrible motivational poster caption"
+    },
+    {
+      "id": "vl011",
+      "text": "What the pilot should never say over the intercom"
+    },
+    {
+      "id": "vl012",
+      "text": "The worst way to end a job interview"
+    },
+    {
+      "id": "vl013",
+      "text": "A bad title for a children's book"
+    },
+    {
+      "id": "vl014",
+      "text": "Something you'd find in a haunted vending machine"
+    },
+    {
+      "id": "vl015",
+      "text": "The worst possible name for a perfume"
+    },
+    {
+      "id": "vl016",
+      "text": "A terrible thing to yell in a quiet library"
+    },
+    {
+      "id": "vl017",
+      "text": "What not to write in a sympathy card"
+    },
+    {
+      "id": "vl018",
+      "text": "The worst possible superpower"
+    },
+    {
+      "id": "vl019",
+      "text": "A bad name for a boy band made of dads"
+    },
+    {
+      "id": "vl020",
+      "text": "Something you should not microwave"
+    },
+    {
+      "id": "vl021",
+      "text": "The worst thing to find in your hotel room"
+    },
+    {
+      "id": "vl022",
+      "text": "A terrible opening line for a wedding speech"
+    },
+    {
+      "id": "vl023",
+      "text": "What your smart speaker says when nobody's home"
+    },
+    {
+      "id": "vl024",
+      "text": "The worst possible thing to name a boat"
+    },
+    {
+      "id": "vl025",
+      "text": "A bad reason to call in sick"
+    },
+    {
+      "id": "vl026",
+      "text": "Something a magician should never say mid-trick"
+    },
+    {
+      "id": "vl027",
+      "text": "The worst possible ringtone"
+    },
+    {
+      "id": "vl028",
+      "text": "A terrible name for an energy drink"
+    },
+    {
+      "id": "vl029",
+      "text": "What the fine print on a haunted house ticket says"
+    },
+    {
+      "id": "vl030",
+      "text": "The worst thing to say to a police officer"
+    },
+    {
+      "id": "vl031",
+      "text": "A bad name for a yoga studio"
+    },
+    {
+      "id": "vl032",
+      "text": "Something you'd regret tattooing on your forehead"
+    },
+    {
+      "id": "vl033",
+      "text": "The worst possible thing to hear from your barber"
+    },
+    {
+      "id": "vl034",
+      "text": "A terrible flavour of ice cream"
+    },
+    {
+      "id": "vl035",
+      "text": "What a ghost complains about on a review site"
+    },
+    {
+      "id": "vl036",
+      "text": "The worst thing to say during a moment of silence"
+    },
+    {
+      "id": "vl037",
+      "text": "A bad name for a self-help book"
+    },
+    {
+      "id": "vl038",
+      "text": "Something you should never say to your boss at a party"
+    },
+    {
+      "id": "vl039",
+      "text": "The worst possible airline safety announcement"
+    },
+    {
+      "id": "vl040",
+      "text": "A terrible thing to find in your grandma's basement"
+    },
+    {
+      "id": "vl041",
+      "text": "What your search history says about you"
+    },
+    {
+      "id": "vl042",
+      "text": "The worst possible name for a therapy dog"
+    },
+    {
+      "id": "vl043",
+      "text": "A bad idea for a theme park ride"
+    },
+    {
+      "id": "vl044",
+      "text": "Something you'd hear at the world's worst zoo"
+    },
+    {
+      "id": "vl045",
+      "text": "The worst possible way to answer the phone"
+    },
+    {
+      "id": "vl046",
+      "text": "A terrible name for a nightclub"
+    },
+    {
+      "id": "vl047",
+      "text": "What the sign on the haunted bathroom door says"
+    },
+    {
+      "id": "vl048",
+      "text": "The worst thing to say while meeting the in-laws"
+    },
+    {
+      "id": "vl049",
+      "text": "A bad name for a breakfast cereal"
+    },
+    {
+      "id": "vl050",
+      "text": "Something no one wants to hear at the dentist"
+    },
+    {
+      "id": "vl051",
+      "text": "The worst possible message to send to the wrong person"
+    },
+    {
+      "id": "vl052",
+      "text": "A terrible thing to whisper in an elevator"
+    },
+    {
+      "id": "vl053",
+      "text": "What the world's laziest superhero does all day"
+    },
+    {
+      "id": "vl054",
+      "text": "The worst possible name for a hurricane"
+    },
+    {
+      "id": "vl055",
+      "text": "A bad excuse for being late to your own wedding"
+    },
+    {
+      "id": "vl056",
+      "text": "Something you'd find in a truly cursed lunchbox"
+    },
+    {
+      "id": "vl057",
+      "text": "The worst possible thing to say to a barista"
+    },
+    {
+      "id": "vl058",
+      "text": "A terrible name for a retirement home"
+    },
+    {
+      "id": "vl059",
+      "text": "What the last text on Earth would say"
+    },
+    {
+      "id": "vl060",
+      "text": "The worst possible thing to keep in your glove box"
+    }
+  ]
+}

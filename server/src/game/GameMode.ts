@@ -1,65 +1,106 @@
 import type {
-  GameAction,
-  GameEventMessage,
+  GameFrame,
+  GameActionPayload,
+  GamePlayer,
+  HostView,
+  PhoneView,
   PlayerId,
-  PublicPlayer,
-  RoomSnapshot,
 } from '@gn/shared';
+import type { ScoreBook } from './engine/ScoreBook.js';
 
 /**
  * The plug point for game modes.
  *
- * The room layer knows this interface and nothing else. A mode gets a context
- * with the room facts it may read and the three things it may do: broadcast,
- * whisper to one player, and end itself. It cannot reach the Socket.IO server,
- * mutate the roster, or close the room — so a buggy mode degrades into a bad
- * round, not a corrupted lobby.
+ * A mode is a *description*, not a driver: it declares its phases, how long
+ * each lasts, what advances it, and how to render the two audiences. The
+ * engine owns the clock, the ordering, the score book, and the transport — so
+ * rounds, timers, and scoring have exactly one implementation across all three
+ * games.
  *
- * State is owned by the room (`room.gameState`) and handed back to the mode on
- * every call, which keeps modes stateless singletons and makes it possible to
- * run many rooms of the same mode in one process.
+ * State is owned by the engine and handed back on every call, which keeps
+ * modes stateless singletons and lets one process run many rooms at once.
  */
-export interface GameModeContext {
-  /** Read-only view of the room this instance is running in. */
-  readonly snapshot: RoomSnapshot;
-  readonly players: PublicPlayer[];
-  /** Send to the host screen and every phone in the room. */
-  broadcast(event: GameEventMessage): void;
-  /** Send to one phone (a private prompt, a hand of cards, a secret role). */
-  sendToPlayer(playerId: PlayerId, event: GameEventMessage): void;
-  /** Send only to the host screen (the shared display). */
-  sendToHost(event: GameEventMessage): void;
-  /** Return the room to the lobby. Safe to call from any hook. */
-  endGame(): void;
+
+/** What a mode may read and do. Deliberately small. */
+export interface ModeContext {
+  readonly roomCode: string;
+  /** Everyone seated, including players currently reconnecting. */
+  readonly players: GamePlayer[];
+  /** Only those with a live socket — who can actually be waited on. */
+  readonly connected: GamePlayer[];
+  readonly scores: ScoreBook;
+  /** Config overrides, merged over the mode's defaults. */
+  readonly config: Record<string, unknown>;
+
+  player(id: PlayerId): GamePlayer | undefined;
+  /** Jump to a named phase now, cancelling the current timer. */
+  goTo(phaseId: string): void;
+  /** Re-send both audiences' views without changing phase. */
+  publish(): void;
+  /** Finish the game and hand the room back to the lobby. */
+  end(): void;
 }
 
-export interface GameMode<TState = unknown> {
-  /** Stable id used on the wire, e.g. "trivia". */
+export interface Phase<S> {
+  id: string;
+  /**
+   * Milliseconds, or a function of state for phases whose length depends on
+   * the round. Omit for phases that only end when `isComplete` says so.
+   */
+  durationMs?: number | ((ctx: ModeContext, state: S) => number);
+  onEnter?(ctx: ModeContext, state: S): void;
+  onAction?(
+    ctx: ModeContext,
+    state: S,
+    playerId: PlayerId,
+    action: GameActionPayload,
+  ): void;
+  /** Defaults to advancing via `next`. Override to do work first. */
+  onTimeout?(ctx: ModeContext, state: S): void;
+  /**
+   * Checked after every action: lets a phase end the instant everyone has
+   * answered instead of burning the rest of the clock.
+   */
+  isComplete?(ctx: ModeContext, state: S): boolean;
+  /** Next phase id, or null to end the game. */
+  next(ctx: ModeContext, state: S): string | null;
+}
+
+export interface GameMode<S = unknown> {
   readonly id: string;
-  readonly displayName: string;
+  readonly name: string;
+  readonly accent: string;
   readonly minPlayers: number;
   readonly maxPlayers: number;
 
-  /** Build the initial state for one run of this mode in one room. */
-  createState(ctx: GameModeContext): TState;
+  createState(ctx: ModeContext): S;
+  readonly initialPhase: string;
+  readonly phases: ReadonlyArray<Phase<S>>;
 
-  onStart?(ctx: GameModeContext, state: TState): void;
-  /** A player joined or reconnected mid-game. */
-  onPlayerJoin?(ctx: GameModeContext, state: TState, player: PublicPlayer): void;
-  /** A player left for good (grace window expired or explicit leave). */
-  onPlayerLeave?(ctx: GameModeContext, state: TState, playerId: PlayerId): void;
-  /** A phone sent `game:action`. Narrow `action.type` here. */
-  onAction?(
-    ctx: GameModeContext,
-    state: TState,
+  /** The Space Mono line in the header, e.g. "ROUND 2 OF 3". */
+  chrome(ctx: ModeContext, state: S, phaseId: string): string;
+  hostView(ctx: ModeContext, state: S, phaseId: string): HostView;
+  phoneView(
+    ctx: ModeContext,
+    state: S,
+    phaseId: string,
     playerId: PlayerId,
-    action: GameAction,
-  ): void;
-  /** Teardown: clear timers, flush scores. Always called before unmount. */
-  onEnd?(ctx: GameModeContext, state: TState): void;
+  ): PhoneView;
+
+  onPlayerJoin?(ctx: ModeContext, state: S, playerId: PlayerId): void;
+  onPlayerLeave?(ctx: ModeContext, state: S, playerId: PlayerId): void;
+  onEnd?(ctx: ModeContext, state: S): void;
 }
 
-/** Helper so a mode can declare itself without repeating the generic. */
-export function defineGameMode<TState>(mode: GameMode<TState>): GameMode<TState> {
+/** How the engine reaches the outside world. No Socket.IO in the game layer. */
+export interface GameTransport {
+  toHost(frame: GameFrame<HostView>): void;
+  toPlayer(playerId: PlayerId, frame: GameFrame<PhoneView>): void;
+  /** Ask the runtime to unmount this game and return the room to the lobby. */
+  finished(): void;
+}
+
+/** Helper so a mode can declare itself without restating the generic. */
+export function defineGameMode<S>(mode: GameMode<S>): GameMode<S> {
   return mode;
 }

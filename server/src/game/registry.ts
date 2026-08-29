@@ -1,5 +1,6 @@
 import { GAME_CATALOGUE, type GameCatalogueResponse } from '@gn/shared';
 import type { GameMode } from './GameMode.js';
+import { vibelash } from './modes/vibelash/index.js';
 
 /**
  * The one file a new game mode has to touch.
@@ -12,7 +13,7 @@ import type { GameMode } from './GameMode.js';
  */
 const registry = new Map<string, GameMode<unknown>>();
 
-export function registerGameMode(mode: GameMode<never>): void {
+export function registerGameMode(mode: GameMode<any>): void {
   if (registry.has(mode.id)) {
     throw new Error(`Duplicate game mode id: ${mode.id}`);
   }
@@ -41,13 +42,7 @@ export function gameCatalogue(): GameCatalogueResponse {
   };
 }
 
-/**
- * Registration site for built-in modes. Intentionally empty at stage 1: this
- * milestone ships the room layer and the lobby only.
- *
- *   import { vibelash } from './modes/vibelash/index.js';
- *   registerGameMode(vibelash);
- */
+/** Registration site for built-in modes. The only file a new mode edits. */
 export function registerBuiltInGameModes(): void {
-  // No modes yet — stage 2 registers Vibelash here.
+  registerGameMode(vibelash);
 }

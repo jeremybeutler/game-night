@@ -11,6 +11,17 @@ import {
 } from '@gn/shared';
 
 /**
+ * Cross-game running totals for one room. Plain data: the room deliberately
+ * knows nothing about how points were earned.
+ */
+export interface SessionTally {
+  /** playerId -> gameId -> points scored in that game. */
+  byPlayer: Map<string, Map<string, number>>;
+  /** Game ids in the order they were played. */
+  gamesPlayed: string[];
+}
+
+/**
  * Server-side player record. Extends the public shape with the things clients
  * must never see: the reconnect token, the current socket, and the pending
  * eviction timer.
@@ -50,7 +61,15 @@ export class Room {
 
   /** Mounted game mode, owned by the game layer. Opaque here. */
   gameModeId: string | null = null;
-  gameState: unknown = null;
+  /** The running GameEngine, stored opaquely so rooms stay game-agnostic. */
+  gameEngine: unknown = null;
+
+  /**
+   * Points carried across games in one sitting, so a group can play all three
+   * and get a combined result. Lives on the room because it must outlive any
+   * single game and die with the room.
+   */
+  readonly session: SessionTally = { byPlayer: new Map(), gamesPlayed: [] };
 
   constructor(code: RoomCode, now: number) {
     this.code = code;
