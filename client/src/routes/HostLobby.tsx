@@ -8,6 +8,7 @@ import {
 import { Brand } from '../design/Brand';
 import { Mono } from '../design/Mono';
 import { tilt } from '../design/wobble';
+import { SoundToggle } from '../design/SoundToggle';
 
 interface HostLobbyProps {
   snapshot: RoomSnapshot;
@@ -59,27 +60,28 @@ export function HostLobby({
           <Mono size={24} color="var(--color-meta)">
             {snapshot.maxPlayers} SEATS · {taken} TAKEN
           </Mono>
-          <div
-            className="flex items-center"
-            style={{
-              gap: 14,
-              padding: '14px 26px',
-              borderRadius: 99,
-              background: 'rgba(251,251,251,.08)',
-            }}
-          >
+          {/* The lobby is where people decide how loud this night is going to
+              be, so both switches live here as well as in-game. */}
+          {connected ? (
+            <SoundToggle />
+          ) : (
             <div
+              className="flex items-center"
               style={{
-                width: 14,
-                height: 14,
-                borderRadius: '50%',
-                background: connected ? '#A8F39B' : '#FC835E',
+                gap: 14,
+                padding: '14px 26px',
+                borderRadius: 99,
+                background: 'rgba(251,251,251,.08)',
               }}
-            />
-            <Mono size={22} color="#FBFBFB">
-              {connected ? 'SOUND ON' : 'RECONNECTING'}
-            </Mono>
-          </div>
+            >
+              <div
+                style={{ width: 14, height: 14, borderRadius: '50%', background: '#FC835E' }}
+              />
+              <Mono size={22} color="#FBFBFB">
+                Reconnecting
+              </Mono>
+            </div>
+          )}
         </div>
       </div>
 

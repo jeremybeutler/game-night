@@ -252,6 +252,30 @@ cutting it. The "SOUND ON" pill in the mocks is now a real toggle, and the choic
 
 Nothing plays until a user gesture, because browsers suspend audio contexts until then.
 
+## The narrator
+
+`client/src/lib/narrator.ts` speaks over the host screen using the browser's speech
+synthesis — the only voice available without shipping audio files or paying a TTS service
+per round. **Voice quality varies enormously by browser, and it decides whether the
+feature is worth having at all:**
+
+| Browser | What you get |
+| --- | --- |
+| **Edge** | Microsoft's neural voices (Ryan, Andrew, Guy). Genuinely good — close to recorded VO. |
+| **Chrome** | Google's network voices. Decent. |
+| Anything else | Legacy SAPI voices (David, Zira, Mark). Robotic. |
+
+So the narrator **scores the available voices and defaults itself off when the best one is
+legacy**, showing "No good voice" on the toggle rather than pretending. A robotic narrator
+is worse than none. Open the host screen in Edge and it turns itself on.
+
+The writing is a host, not a heckler. Most lines explain what to do and are marked `once`,
+so the rules are given at the start of a game and never repeated. Colour lines are
+occasional and land only on notable outcomes — a shutout, a Faker nobody caught, a question
+the whole room got wrong. Three separate brakes stop it becoming wallpaper: lines rotate
+within a bank, a bank cannot repeat within 70 seconds, and nothing at all is said within
+four seconds of the last line.
+
 ## Breaking the clean look
 
 The editorial design is deliberately precise; a party game wants some mess. Six effects —
