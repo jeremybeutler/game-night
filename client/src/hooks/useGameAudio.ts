@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import { EVENTS, type GameFrame, type HostView, type PhoneView, type PlayerJoinedPayload } from '@gn/shared';
 import { getSocket } from '../lib/socket';
 import { audio, type Intensity, type MusicTrack } from '../lib/audio';
-import { narrator } from '../lib/narrator';
 
 /**
  * Turns game frames into music and sound.
@@ -72,9 +71,6 @@ export function useHostAudio(frame: GameFrame<HostView> | null, inLobby: boolean
     }
     if (!frame) return;
     audio.setMusic(TRACK_FOR[frame.gameId] ?? 'lobby');
-    // A new game means the rules are worth explaining again.
-    narrator.resetGame();
-    narrator.say(`game.${frame.gameId}`, {}, true);
   }, [frame?.gameId, inLobby]);
 
   // Screen-change cues.
@@ -96,13 +92,11 @@ export function useHostAudio(frame: GameFrame<HostView> | null, inLobby: boolean
     if (kind === 'vibinit.reveal') {
       const view = frame.view as Extract<HostView, { kind: 'vibinit.reveal' }>;
       audio.play(view.caught ? 'caught' : 'gotAway');
-      narrate(frame);
       return;
     }
 
     const sfx = ENTER_SFX[kind];
     if (sfx) audio.play(sfx);
-    narrate(frame);
   }, [frame?.view.kind, frame?.phase]);
 
   /**
@@ -140,133 +134,21 @@ export function useHostAudio(frame: GameFrame<HostView> | null, inLobby: boolean
   }, [frame?.phase, frame?.timer?.endsAt, frame?.gameId, inLobby]);
 }
 
-/**
- * What the narrator says about a screen.
- *
- * The reactions branch on what actually happened rather than just naming the
- * phase — a 6-0 shutout, a one-vote squeaker and a tie all get different
- * lines, because specificity is the whole joke.
- */
-function narrate(frame: GameFrame<HostView>): void {
-  const view = frame.view;
-
-  switch (view.kind) {
-    case 'vibelash.write': {
-      const waiting = view.waiting.names;
-      // Only chase people once most of the room is done, or it is just nagging.
-      if (waiting.length > 0 && waiting.length <= 2 && view.waiting.total > 2) {
-        narrator.say('vibelash.waiting', { names: waiting.join(' and ') });
-      } else {
-        narrator.say('vibelash.write');
-      }
-      return;
-    }
-
-    case 'vibelash.matchup':
-      narrator.say('vibelash.matchup');
-      return;
-
-    case 'vibelash.reveal': {
-      const [a, b] = view.answers;
-      if (!a || !b) return;
-      const win = a.votes >= b.votes ? a : b;
-      const lose = win === a ? b : a;
-      const vars = {
-        winner: win.authorName,
-        loser: lose.authorName,
-        a: win.votes,
-        b: lose.votes,
-      };
-
-      if (a.votes === b.votes) return narrator.say('vibelash.tie', vars, true);
-      if (lose.votes === 0) return narrator.say('vibelash.shutout', vars, true);
-      if (win.votes - lose.votes === 1) return narrator.say('vibelash.squeaker', vars, true);
-      if (win.share >= 0.8) return narrator.say('vibelash.blowout', vars, true);
-      // A filler answer reaching the reveal is worth pointing out.
-      if (view.answers.some((ans) => ans.text.startsWith('('))) {
-        return narrator.say('vibelash.filler', vars, true);
-      }
-      return;
-    }
-
-    case 'vibinit.intro':
-      narrator.say(`vibinit.${view.actionType}`);
-      return;
-
-    case 'vibinit.discuss':
-      narrator.say('vibinit.discuss');
-      return;
-
-    case 'vibinit.voting':
-      narrator.say('vibinit.vote');
-      return;
-
-    case 'vibinit.reveal':
-      narrator.say(view.caught ? 'vibinit.caught' : 'vibinit.gotAway', { faker: view.fakerName }, true);
-      return;
-
-    case 'trivia.collect':
-      narrator.say('trivia.collect');
-      return;
-
-    case 'trivia.question':
-      narrator.say('trivia.question', { name: view.subjectName });
-      return;
-
-    case 'trivia.reveal': {
-      const correct = view.options.find((o) => o.correct);
-      const got = correct?.guesserNames?.length ?? 0;
-      const total = view.options.reduce((n, o) => n + (o.guesserNames?.length ?? 0), 0);
-      if (total === 0) return;
-      if (got === 0) return narrator.say('trivia.allWrong', { name: view.subjectName }, true);
-      if (got === total) return narrator.say('trivia.allRight', { name: view.subjectName }, true);
-      return;
-    }
-
-    case 'interlude':
-      narrator.say('interlude', { title: view.title });
-      return;
-
-    case 'scoreboard': {
-      const winner = view.standings[0];
-      if (winner) {
-        narrator.say('final.winner', { winner: winner.name, score: winner.score }, true);
-      }
-      return;
-    }
-
-    default:
-      return;
-  }
-}
-
-/**
- * Lobby chatter: greet arrivals and nudge a room that has gone quiet.
- *
- * The nudge only fires while the room is still too small to start, so it never
- * heckles a host who is simply choosing a game.
- */
-export function useLobbyNarration(playerCount: number, active: boolean): void {
+/** A blip as each new player takes a seat, so the host screen feels alive. */
+export function useLobbyAudio(active: boolean): void {
   useEffect(() => {
     if (!active) return;
     const socket = getSocket();
     const onJoin = (payload: PlayerJoinedPayload): void => {
-      // Nothing for reconnects — that is not news, it is a recovery.
+      // Nothing for reconnects — that is a recovery, not news.
       if (payload.reconnected) return;
       audio.play('join');
-      narrator.say('lobby.join', { name: payload.player.name });
     };
     socket.on(EVENTS.ROOM_PLAYER_JOINED, onJoin);
     return () => {
       socket.off(EVENTS.ROOM_PLAYER_JOINED, onJoin);
     };
   }, [active]);
-
-  useEffect(() => {
-    if (!active || playerCount >= 3) return;
-    const id = setInterval(() => narrator.say('lobby.waiting'), 45_000);
-    return () => clearInterval(id);
-  }, [active, playerCount]);
 }
 
 /** Phones: their own taps only. No music, no room cues. */

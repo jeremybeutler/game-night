@@ -4,7 +4,7 @@ import { useHostRoom } from '../hooks/useHostRoom';
 import { useServerWake } from '../hooks/useServerWake';
 import { useGameCatalogue } from '../hooks/useGameCatalogue';
 import { useHostFrame } from '../hooks/useGameFrame';
-import { useHostAudio, useLobbyNarration } from '../hooks/useGameAudio';
+import { useHostAudio, useLobbyAudio } from '../hooks/useGameAudio';
 import { emitWithAck, getSocket } from '../lib/socket';
 import { HostStage } from '../design/HostStage';
 import { HostLanding } from './HostLanding';
@@ -32,7 +32,7 @@ export function Host() {
   // once one starts, and intensity driven by the phase and its clock.
   const inGame = !!room.snapshot && room.snapshot.phase === 'in-game' && !!frame;
   useHostAudio(frame, !inGame);
-  useLobbyNarration(room.snapshot?.players.length ?? 0, !!room.snapshot && !inGame);
+  useLobbyAudio(!!room.snapshot && !inGame);
 
   const onPick = useCallback(
     async (id: GameId): Promise<void> => {

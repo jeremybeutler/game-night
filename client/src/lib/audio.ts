@@ -471,13 +471,6 @@ export const audio = {
     pendingLevel = 0;
   },
 
-  /** Hold the music down for a moment — used while the narrator talks. */
-  duckFor(seconds: number): void {
-    if (role === 'phone' || !enabled) return;
-    if (!graph()) return;
-    duck(seconds);
-  },
-
   /**
    * Silence the bed entirely, for the Vibin' It starting gun. A groove playing
    * underneath fights a countdown the whole room has to act on.
