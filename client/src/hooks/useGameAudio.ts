@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { EVENTS, type GameFrame, type HostView, type PhoneView, type PlayerJoinedPayload } from '@gn/shared';
 import { getSocket } from '../lib/socket';
 import { audio, type Intensity, type MusicTrack } from '../lib/audio';
+import { haptics } from '../lib/haptics';
 
 /**
  * Turns game frames into music and sound.
@@ -164,10 +165,62 @@ export function usePhoneAudio(frame: GameFrame<PhoneView> | null): void {
     const kind = frame.view.kind;
     if (kind === lastKind.current) return;
     lastKind.current = kind;
-    // A short blip when a new thing to do lands, so a pocketed phone gets
-    // noticed. Nothing on passive screens.
-    if (kind === 'vibelash.write' || kind === 'vibelash.vote' || kind === 'vibinit.vote' || kind === 'trivia.guess') {
+
+    // A blip and a buzz when a new thing to do lands. The buzz is the part
+    // that actually works on a phone lying face-down on a loud table.
+    const needsYou =
+      kind === 'vibelash.write' ||
+      kind === 'vibelash.vote' ||
+      kind === 'vibinit.vote' ||
+      kind === 'trivia.guess' ||
+      kind === 'trivia.collect';
+
+    if (needsYou) {
       audio.play('tap');
+      haptics.buzz('nudge');
     }
   }, [frame?.view.kind]);
+
+  /**
+   * Vibin' It: buzz on zero.
+   *
+   * The whole game asks people to put their phones down and watch the TV, so
+   * the phone has to deliver the starting gun through the table rather than
+   * the screen. Scheduled against the frame's own deadline, which is the same
+   * clock the host counts down from.
+   */
+  useEffect(() => {
+    if (frame?.phase !== 'cue' || !frame.timer) return;
+    const remaining = frame.timer.endsAt - Date.now();
+    if (remaining <= 0) return;
+    const id = setTimeout(() => haptics.buzz('cue'), remaining);
+    return () => clearTimeout(id);
+  }, [frame?.phase, frame?.timer?.endsAt]);
+
+  /**
+   * One nudge when a deadline is closing and this player still owes an answer.
+   * Fires once per phase, not per second — a phone buzzing on a loop is worse
+   * than a missed round.
+   */
+  const hurriedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!frame?.timer) return;
+    const kind = frame.view.kind;
+    const outstanding =
+      (kind === 'vibelash.write' && !frame.view.submitted) ||
+      (kind === 'vibelash.vote' && !frame.view.spectating && !frame.view.votedSlot) ||
+      (kind === 'vibinit.vote' && !frame.view.votedFor) ||
+      (kind === 'trivia.guess' && !frame.view.guessedId);
+    if (!outstanding) return;
+
+    const key = `${kind}:${frame.timer.endsAt}`;
+    const lead = frame.timer.endsAt - Date.now() - 8_000;
+    if (lead <= 0 || hurriedFor.current === key) return;
+
+    const id = setTimeout(() => {
+      hurriedFor.current = key;
+      haptics.buzz('hurry');
+    }, lead);
+    return () => clearTimeout(id);
+  }, [frame?.view, frame?.timer?.endsAt]);
 }

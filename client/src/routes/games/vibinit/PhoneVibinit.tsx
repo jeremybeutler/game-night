@@ -2,6 +2,7 @@ import type { PhoneView, TimerSpec } from '@gn/shared';
 import { Mono } from '../../../design/Mono';
 import { useCountdown } from '../../../design/Countdown';
 import { audio } from '../../../lib/audio';
+import { haptics } from '../../../lib/haptics';
 
 /**
  * P5 / P6 — the Vibin' It prompt screen.
@@ -170,6 +171,7 @@ export function PhoneVibinitVote({
             disabled={isSelf || view.votedFor !== null}
             onClick={() => {
               audio.play('lock');
+              haptics.buzz('commit');
               onVote(candidate.id);
             }}
             className="flex flex-1 items-center text-left transition active:scale-[.98]"

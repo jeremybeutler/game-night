@@ -252,6 +252,22 @@ cutting it. The "SOUND ON" pill in the mocks is now a real toggle, and the choic
 
 Nothing plays until a user gesture, because browsers suspend audio contexts until then.
 
+## Haptics
+
+`client/src/lib/haptics.ts` makes the design's promise — "we'll buzz you when it's your
+turn" — literally true. At a party the phone is face-down on a loud table, so a buzz is
+the only channel that reaches somebody who is not looking at their screen.
+
+Four patterns: a **nudge** when a new thing needs you, a **commit** tick when a vote or
+answer lands, the Vibin' It **starting gun** fired against the same deadline the host
+counts down from (that game asks people to put their phones down, so the cue has to come
+through the table), and a single **hurry** eight seconds before a deadline you have not
+answered — once per phase, because a phone buzzing on a loop is worse than a missed round.
+
+Deliberately independent of the sound toggle: muting the room is exactly when the buzz
+matters most. **Android only in practice** — `navigator.vibrate` is unsupported on iOS
+Safari, so it degrades to nothing there rather than pretending.
+
 ## Breaking the clean look
 
 The editorial design is deliberately precise; a party game wants some mess. Six effects —

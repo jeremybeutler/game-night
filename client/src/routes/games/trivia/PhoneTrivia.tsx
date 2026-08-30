@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { PhoneView } from '@gn/shared';
 import { Mono } from '../../../design/Mono';
 import { audio } from '../../../lib/audio';
+import { haptics } from '../../../lib/haptics';
 
 const SLOTS = ['A', 'B', 'C'] as const;
 
@@ -80,6 +81,7 @@ export function PhoneTriviaCollect({
     }
     setError(null);
     audio.play('submit');
+    haptics.buzz('commit');
     onSubmit({ index: view.step - 1, ...trimmed });
   };
 
@@ -236,6 +238,7 @@ export function PhoneTriviaGuess({
               disabled={view.guessedId !== null}
               onClick={() => {
                 audio.play('lock');
+              haptics.buzz('commit');
                 onGuess(option.id);
               }}
               className="relative flex flex-1 items-center overflow-hidden text-left transition active:scale-[.98]"

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { PhoneView } from '@gn/shared';
 import { Mono } from '../../../design/Mono';
 import { audio } from '../../../lib/audio';
+import { haptics } from '../../../lib/haptics';
 
 /* ------------------------------------------------------------------ write */
 
@@ -29,6 +30,7 @@ export function PhoneVibelashWrite({
     if (!trimmed || sent) return;
     setSent(true);
     audio.play('submit');
+    haptics.buzz('commit');
     onSend(trimmed);
   };
 
@@ -129,6 +131,7 @@ export function PhoneVibelashVote({
             type="button"
             onClick={() => {
               audio.play('lock');
+              haptics.buzz('commit');
               onVote(answer.slot);
             }}
             disabled={disabled}
