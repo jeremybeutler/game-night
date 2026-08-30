@@ -23,6 +23,11 @@ export interface GameSummary {
   accent: string;
   /** True when the accent is light enough to need dark text on top. */
   accentIsLight: boolean;
+  /**
+   * The game this one is a riff on, shown in parentheses beside the name.
+   * Only the punning titles need it — "Friend trivia" says what it is.
+   */
+  basedOn?: string;
   /** Extra warning rendered inside the card. Only Vibin' It has one. */
   notice?: string;
 }
@@ -31,6 +36,7 @@ export const GAME_CATALOGUE: readonly GameSummary[] = [
   {
     id: 'vibelash',
     name: 'Vibelash',
+    basedOn: 'Quiplash',
     tagline: 'Write something unhinged. Vote on whose was worse.',
     meta: '3 ROUNDS · 10 MIN',
     accent: '#FC835E',
@@ -39,6 +45,7 @@ export const GAME_CATALOGUE: readonly GameSummary[] = [
   {
     id: 'vibinit',
     name: 'Vibin’ It',
+    basedOn: 'Faking It',
     tagline: 'Everyone acts out a prompt at once. One of you got the wrong one.',
     meta: '5 ROUNDS · 20 MIN',
     accent: '#256CFA',

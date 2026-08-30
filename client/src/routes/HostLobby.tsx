@@ -376,15 +376,24 @@ function GameCard({
       }}
     >
       <div className="flex flex-col" style={{ gap: 12 }}>
-        <div
-          style={{
-            fontSize: 72,
-            fontWeight: 900,
-            letterSpacing: '-0.035em',
-            lineHeight: 1,
-          }}
-        >
-          {game.name}
+        {/* The riff sits on the title's baseline at a smaller size, so the
+            72px name still reads from across the room. */}
+        <div className="flex items-baseline" style={{ gap: 14 }}>
+          <div
+            style={{
+              fontSize: 72,
+              fontWeight: 900,
+              letterSpacing: '-0.035em',
+              lineHeight: 1,
+            }}
+          >
+            {game.name}
+          </div>
+          {game.basedOn && (
+            <div style={{ fontSize: 32, fontWeight: 600, opacity: 0.55 }}>
+              ({game.basedOn})
+            </div>
+          )}
         </div>
         <div style={{ fontSize: 28, fontWeight: 500, maxWidth: 620 }}>
           {game.tagline}
